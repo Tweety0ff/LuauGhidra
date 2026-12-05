@@ -30,6 +30,28 @@ class SchedulerAndInstanceModelTests(unittest.TestCase):
         self.assertIn('scheduled.state = "cancelled"', cancel)
         self.assertIn('coroutine.close(th)', cancel)
 
+
+    def test_queue_rejects_duplicate_and_dead_threads(self):
+        queue = self.source[self.source.index('local function queueThread(entry)'):self.source.index('-- event handlers:', self.source.index('local function queueThread(entry)'))]
+        self.assertIn('current.state == "queued" or current.state == "running"', queue)
+        self.assertIn('threadStatus ~= "suspended" and threadStatus ~= "running"', queue)
+        self.assertIn('return false', queue)
+        self.assertIn('return true', queue)
+
+    def test_deferred_runner_restores_running_flag_after_abort(self):
+        runner = self.source[self.source.index('local function runDeferred()'):self.source.index('open-ended blocks', self.source.index('local function runDeferred()'))]
+        self.assertIn('if DEFERRED.running then return end', runner)
+        self.assertIn('local aborted = false', runner)
+        self.assertIn('while #DEFERRED > 0 and not aborted do', runner)
+        self.assertIn('DEFERRED.running = false', runner)
+
+    def test_deferred_threads_have_terminal_and_suspended_states(self):
+        runner = self.source[self.source.index('local function runDeferred()'):self.source.index('open-ended blocks', self.source.index('local function runDeferred()'))]
+        self.assertIn('d.state = "failed"', runner)
+        self.assertIn('d.state = "completed"', runner)
+        self.assertIn('d.state = "suspended"', runner)
+        self.assertIn('if SCHEDULED[d.thread] == d then SCHEDULED[d.thread] = nil end', runner)
+
     def test_parent_changes_prevent_cycles_and_duplicate_children(self):
         self.assertIn('local function isInParentChain(child, ancestor)', self.source)
         self.assertIn('attempt to set an Instance as its own ancestor', self.source)

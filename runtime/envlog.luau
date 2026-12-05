@@ -1126,6 +1126,10 @@ function captureFunction(fn, names, args, defer, eventMeta)
 end
 
 local function runHandlers()
+        -- Handler callbacks must not recursively drain the deferred queue, but
+        -- this guard is scoped to this pass: leaving it set would permanently
+        -- disable task scheduling on a resumed/served run.
+        local wasRunning = DEFERRED.running
         DEFERRED.running = true
         local i = 1
         while i <= #HANDLERS do
@@ -1137,9 +1141,13 @@ local function runHandlers()
                 if not hierarchy then
                         popTo(1)
                         local ok, err = R.pcall(runInBlock, h.rec.block, h.fn, R.unpack(h.args, 1, h.n))
-                        if not ok and err == ABORT then return end
+                        if not ok and err == ABORT then
+                                DEFERRED.running = wasRunning
+                                return
+                        end
                 end
         end
+        DEFERRED.running = wasRunning
 end
 
 local function runDeferred()

@@ -12,7 +12,7 @@ class RuntimeDiagnosticsTests(unittest.TestCase):
         self.assertIn("first read at ", SOURCE)
 
     def test_unknown_roblox_members_are_reported_without_changing_fallback(self):
-        self.assertIn("remember(apiUnknownMembers, cls .. \".\" .. k)", SOURCE)
+        self.assertIn("remember(R.apiUnknownMembers, cls .. \".\" .. k)", SOURCE)
         self.assertIn("permissive proxy fallback used", SOURCE)
         self.assertIn("if isMethodName(k) and info.tname ~= \"table\" then", SOURCE)
 

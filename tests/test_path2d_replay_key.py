@@ -22,6 +22,12 @@ class Path2DReplayKeyTests(unittest.TestCase):
         self.assertIn('return nil, "control-point-geometry-unknown"', self.key_builder)
         self.assertIn("addUDim2(ctor.args[j])", self.key_builder)
 
+    def test_omitted_tangents_match_zero_defaults_in_curve_model(self):
+        self.assertIn('if value == nil and j > 1 then', self.key_builder)
+        self.assertIn('"udim2:0,0,0,0"', self.key_builder)
+        self.assertIn('local left = c.args.n >= 2 and M.udim2(c.args[2]) or zero', self.source)
+        self.assertIn('local right = c.args.n >= 3 and M.udim2(c.args[3]) or zero', self.source)
+
     def test_query_arguments_keep_their_values(self):
         self.assertIn('"arg:s:" .. #a .. ":" .. a', self.key_builder)
         self.assertIn('"arg:b:1"', self.key_builder)

@@ -76,6 +76,8 @@ class RuntimeDiagnosticsTests(unittest.TestCase):
         require_fragment('R.error(detail, 0)')
         require_fragment('if methodName == "readstring" then')
         require_fragment('[buffer-callers=')
+        require_fragment('debug.info(level, "a")')
+        require_fragment('[args=')
         require_fragment('debug.info(level, "sln")')
         require_fragment('" [buffer-range offset="')
         require_fragment('" available="')

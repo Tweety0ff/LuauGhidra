@@ -63,6 +63,11 @@ class ProtoShapeDiagnosticTests(unittest.TestCase):
         self.assertIn("matches-unwrap-proto:1", result)
         self.assertIsNotNone(static_extract.unwrap_proto(outer))
 
+    def test_small_proto_error_reports_candidate_shapes(self):
+        source = (ROOT / "core" / "static_extract.py").read_text(encoding="utf-8")
+        self.assertIn('minimum=2048; candidates=', source)
+        self.assertIn('outer-args-%d/body-%d:middle-args-%d/body-%d:inner-body-%d', source)
+
     def test_limits_diagnostic_samples(self):
         table = {"items": [numeric_entry(i, function(args=1)) for i in range(12)]}
         result = static_extract.proto_shape_diagnostics(table, sample_limit=3)

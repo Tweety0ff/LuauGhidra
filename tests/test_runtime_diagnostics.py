@@ -48,14 +48,20 @@ class RuntimeDiagnosticsTests(unittest.TestCase):
 
 
     def test_buffer_oob_diagnostics_report_the_failing_api_call(self):
-        self.assertIn('if CFG.debug_pcall then', SOURCE)
-        self.assertIn('local methodName, original = name, fn', SOURCE)
-        self.assertIn('"[buffer-fail] "', SOURCE)
-        self.assertIn('.. " error=" .. R.tostring(err)', SOURCE)
-        self.assertIn('R.error(detail, 0)', SOURCE)
-        self.assertIn('if methodName == "readstring" then', SOURCE)
-        self.assertIn('[buffer-callers=', SOURCE)
-        self.assertIn('debug.info(level, "sln")', SOURCE)
+        def require_fragment(fragment):
+            self.assertTrue(
+                fragment in SOURCE,
+                f"missing source fragment: {fragment!r}",
+            )
+
+        require_fragment('if CFG.debug_pcall then')
+        require_fragment('local methodName, original = name, fn')
+        require_fragment('"[buffer-fail] "')
+        require_fragment('.. " error=" .. R.tostring(err)')
+        require_fragment('R.error(detail, 0)')
+        require_fragment('if methodName == "readstring" then')
+        require_fragment('[buffer-callers=')
+        require_fragment('debug.info(level, "sln")')
 
     def test_runtime_helpers_use_r_namespace_to_preserve_local_registers(self):
         for name in (

@@ -3225,11 +3225,15 @@ E.buffer = (function()
                                                 for level = 2, 8 do
                                                         local src, line, fname = debug.info(level, "sln")
                                                         if not src then break end
-                                                        local argcInfo, isVararg = debug.info(level, "a")
+                                                        local callerFn = debug.info(level, "f")
+                                                        local argcInfo, isVararg = nil, nil
+                                                        if callerFn then
+                                                                argcInfo, isVararg = debug.info(callerFn, "a")
+                                                        end
                                                         callerStack = callerStack .. (callerStack == "" and "" or " <- ")
                                                                 .. R.tostring(src) .. ":" .. R.tostring(line)
                                                                 .. (fname and (" " .. R.tostring(fname)) or "")
-                                                                .. (argcInfo and ("[args=" .. R.tostring(argcInfo)
+                                                                .. (argcInfo ~= nil and ("[args=" .. R.tostring(argcInfo)
                                                                         .. ",vararg=" .. R.tostring(isVararg) .. "]") or "")
                                                 end
                                         end

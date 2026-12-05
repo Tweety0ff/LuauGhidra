@@ -357,10 +357,26 @@ def extract(src):
             middle_body = f2["body"]["body"]
             inner_kinds = "+".join(st.get("type", "?") for st in inner_body) or "empty"
             middle_kinds = "+".join(st.get("type", "?") for st in middle_body[:-1]) or "none"
+
+            def statement_shape(st):
+                kind = st.get("type", "?")
+                if kind == "AstStatLocal":
+                    values = st.get("values") or []
+                    value_kinds = "+".join(v.get("type", "?") for v in values) or "none"
+                    return "Local(values=" + value_kinds + ")"
+                if kind == "AstStatWhile":
+                    condition = st.get("condition") or {}
+                    block = st.get("body") or {}
+                    body = block.get("body") or []
+                    body_kinds = "+".join(x.get("type", "?") for x in body) or "empty"
+                    return "While(cond=" + condition.get("type", "?") + ",body=" + body_kinds + ")"
+                return kind
+
+            inner_detail = "+".join(statement_shape(st) for st in inner_body) or "empty"
             candidates.append(
-                "%s:size-%d:outer-args-%d/body-%d:middle-args-%d/body-%d:inner-body-%d[%s]:module-%s:preamble[%s]"
+                "%s:size-%d:outer-args-%d/body-%d:middle-args-%d/body-%d:inner-body-%d[%s]:detail[%s]:module-%s:preamble[%s]"
                 % (p["key"], p["size"], len(f1["args"]), len(f1["body"]["body"]),
-                   len(f2["args"]), len(middle_body), len(inner_body), inner_kinds,
+                   len(f2["args"]), len(middle_body), len(inner_body), inner_kinds, inner_detail,
                    "yes" if is_module(f3) else "no", middle_kinds)
             )
         raise ValueError("script proto too small (minimum=2048; candidates="

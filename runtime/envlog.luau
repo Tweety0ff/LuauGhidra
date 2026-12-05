@@ -899,7 +899,14 @@ local function p2dKey(name, args, self, sinfo)
                                 return nil, "control-point-unknown"
                         end
                         for j = 1, 3 do
-                                if not addUDim2(ctor.args[j]) then return nil, "control-point-geometry-unknown" end
+                                local value = ctor.args[j]
+                                if value == nil and j > 1 then
+                                        -- Path2DControlPoint defaults omitted tangents to zero;
+                                        -- keep the replay fingerprint aligned with M.segments.
+                                        parts[#parts + 1] = "udim2:0,0,0,0"
+                                elseif not addUDim2(value) then
+                                        return nil, "control-point-geometry-unknown"
+                                end
                         end
                         parts[#parts + 1] = "point-index:" .. R.tostring(i)
                 end

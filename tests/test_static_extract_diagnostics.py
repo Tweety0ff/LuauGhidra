@@ -50,7 +50,7 @@ class ProtoShapeDiagnosticTests(unittest.TestCase):
         result = static_extract.proto_shape_diagnostics(table)
         self.assertIn("matches-unwrap-proto:1", result)
         self.assertIn("samples=31:matches-unwrap-proto", result)
-        self.assertIn("return-paths=31:f3/body1/tail-AstStatReturn>f2/body2/tail-AstStatReturn>f0/body2/tail-AstStatReturn", result)
+        self.assertIn("return-paths=31:f3/body1/tail-AstStatReturn>f2/body2/tail-AstStatReturn>f0/body2/tail-AstStatReturn/ret-AstExprLocal", result)
 
     def test_limits_diagnostic_samples(self):
         table = {"items": [numeric_entry(i, function(args=1)) for i in range(12)]}

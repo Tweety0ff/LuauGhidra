@@ -865,7 +865,8 @@ local function p2dKey(name, args, self, sinfo)
         local function addUDim2(value)
                 local values
                 if isP(value) and CHAIN.p2d and CHAIN.p2d.udim2 then
-                        values = CHAIN.p2d.udim2(value)
+                        local ok, result = R.pcall(CHAIN.p2d.udim2, value)
+                        if ok then values = result end
                 elseif value ~= nil then
                         local ok, x, y = R.pcall(function() return value.X, value.Y end)
                         if ok and x and y then
@@ -2063,7 +2064,7 @@ if name == "HttpGet" or name == "HttpGetAsync" or name == "HttpPost" or name == 
                 end
         end
         if not NATIVE and sinfo and sinfo.className == "Path2D" and R.type(name) == "string" and (name == "GetLength" or name == "GetBoundingRect" or R.find(name, "OnCurve", 1, true)) then
-                local replayKey, keyError = p2dKey(name, args, self, sinfo)
+                local replayKey = p2dKey(name, args, self, sinfo)
                 local rec = replayKey and __P2D and __P2D[replayKey]
                 if rec and CFG.p2d_check then
                         -- --cfg p2d_check=true: compare the offline model with recorded answers

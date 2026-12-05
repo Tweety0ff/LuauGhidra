@@ -239,6 +239,63 @@ def repair_ambiguous(text, max_rounds=50):
     raise SyntaxError("too many ambiguity repairs")
 
 
+def proto_shape_diagnostics(table, sample_limit=8):
+    """Describe why numeric function entries do not match unwrap_proto.
+
+    Report AST shape/counts and numeric table keys only; never source text.
+    """
+    reasons = {}
+    samples = []
+    numeric_functions = 0
+
+    def reject(reason, key):
+        reasons[reason] = reasons.get(reason, 0) + 1
+        if len(samples) < sample_limit:
+            samples.append("%s:%s" % (key, reason))
+
+    for item in table.get("items") or []:
+        key = key_of(item)
+        value = item.get("value") or {}
+        if not isinstance(key, int) or value.get("type") != "AstExprFunction":
+            continue
+        numeric_functions += 1
+        args = value.get("args") or []
+        body = ((value.get("body") or {}).get("body") or [])
+        if len(args) != 3:
+            reject("arity-%d" % len(args), key)
+            continue
+        if len(body) != 1 or body[0].get("type") != "AstStatReturn":
+            reject("outer-body-not-single-return", key)
+            continue
+        first_returns = body[0].get("list") or []
+        if len(first_returns) != 1 or first_returns[0].get("type") != "AstExprFunction":
+            reject("outer-return-not-function", key)
+            continue
+        second = first_returns[0]
+        second_body = ((second.get("body") or {}).get("body") or [])
+        if not second_body or second_body[-1].get("type") != "AstStatReturn":
+            reject("middle-body-no-final-return", key)
+            continue
+        second_returns = second_body[-1].get("list") or []
+        if len(second_returns) != 1 or second_returns[0].get("type") != "AstExprFunction":
+            reject("middle-return-not-function", key)
+            continue
+        third = second_returns[0]
+        if third.get("args") or third.get("vararg"):
+            reject("inner-function-not-zero-arg", key)
+            continue
+        reject("matches-unwrap-proto", key)
+
+    summary = "numeric function entries=%d" % numeric_functions
+    if reasons:
+        summary += "; shapes=" + ", ".join(
+            "%s:%d" % (name, count) for name, count in sorted(reasons.items())
+        )
+    if samples:
+        summary += "; samples=" + ", ".join(samples)
+    return summary
+
+
 def extract(src):
     root = luauast.parse(src)
     table = find_vm_table(root)
@@ -257,7 +314,7 @@ def extract(src):
             a, b = loc_range(it["value"])
             protos.append({"key": k, "size": b - a, "parts": u})
     if not protos:
-        raise ValueError("no script protos found")
+        raise ValueError("no script protos found (" + proto_shape_diagnostics(table) + ")")
 
     main = max(protos, key=lambda x: x["size"])
     libs = [p for p in protos if p is not main and is_module(p["parts"][2]) and p["size"] > 4096]

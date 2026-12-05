@@ -3143,16 +3143,54 @@ E.buffer = (function()
                         return orig(buf, off, v)
                 end
         end
-        if not CFG.dump_strings then return b end
-        b.readstring = function(buf, off, len)
-                local s = buffer.readstring(buf, off, len)
-                R.insert(collected, s)
-                return s
+        if CFG.dump_strings then
+                b.readstring = function(buf, off, len)
+                        local s = buffer.readstring(buf, off, len)
+                        R.insert(collected, s)
+                        return s
+                end
+                b.tostring = function(buf)
+                        local s = buffer.tostring(buf)
+                        R.insert(collected, s)
+                        return s
+                end
         end
-        b.tostring = function(buf)
-                local s = buffer.tostring(buf)
-                R.insert(collected, s)
-                return s
+        -- When requested, report the exact Roblox buffer API call that fails.
+        -- Keep the diagnostic wrapper outside the individual tamper/dump wrappers
+        -- so it also covers those paths, without changing normal execution.
+        if CFG.debug_pcall then
+                local function describeArg(v)
+                        local t = R.type(v)
+                        if t == "buffer" then
+                                local ok, n = R.pcall(buffer.len, v)
+                                return ok and ("buffer(len=" .. R.tostring(n) .. ")") or "buffer(?)"
+                        end
+                        if t == "string" then return R.sub(v, 1, 80) end
+                        return t .. "(" .. R.tostring(v) .. ")"
+                end
+                for name, fn in R.pairs(b) do
+                        if R.type(fn) == "function" then
+                                local methodName, original = name, fn
+                                b[methodName] = function(...)
+                                        local result = { R.pcall(original, ...) }
+                                        if not result[1] then
+                                                local err = result[2]
+                                                if R.find(R.tostring(err), "buffer access out of bounds", 1, true) then
+                                                        R.pcall(function()
+                                                                local args = {}
+                                                                for i = 1, select("#", ...) do
+                                                                        args[i] = describeArg(select(i, ...))
+                                                                end
+                                                                R.print("[buffer-oob] " .. methodName .. "(" .. R.concat(args, ", ")
+                                                                        .. ") error=" .. R.tostring(err) .. "\\n" .. debug.traceback())
+                                                        end)
+                                                end
+                                                R.error(err, 0)
+                                        end
+                                        return R.unpack(result, 2)
+                                end
+                        end
+                end
         end
         return b
 end)()

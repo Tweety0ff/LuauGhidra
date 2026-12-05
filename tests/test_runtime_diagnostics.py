@@ -50,9 +50,12 @@ class RuntimeDiagnosticsTests(unittest.TestCase):
     def test_buffer_oob_diagnostics_report_the_failing_api_call(self):
         self.assertIn('if CFG.debug_pcall then', SOURCE)
         self.assertIn('local methodName, original = name, fn', SOURCE)
-        self.assertIn('"[buffer-oob] "', SOURCE)
+        self.assertIn('"[buffer-fail] "', SOURCE)
         self.assertIn('"buffer access out of bounds"', SOURCE)
-        self.assertIn('R.error(err, 0)', SOURCE)
+        self.assertIn('R.error(detail, 0)', SOURCE)
+        self.assertIn('if methodName == "readstring" then', SOURCE)
+        self.assertIn('"[buffer-callers="', SOURCE)
+        self.assertIn('debug.info(level, "sln")', SOURCE)
 
     def test_runtime_helpers_use_r_namespace_to_preserve_local_registers(self):
         for name in (

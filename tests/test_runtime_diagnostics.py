@@ -6,7 +6,7 @@ SOURCE = (Path(__file__).resolve().parents[1] / "runtime" / "envlog.luau").read_
 
 class RuntimeDiagnosticsTests(unittest.TestCase):
     def test_unknown_global_records_first_read_site(self):
-        self.assertIn("local unknownGlobalSites = {}", SOURCE)
+        self.assertIn("R.unknownGlobalSites = {}", SOURCE)
         self.assertIn('debug.info(2, "s")', SOURCE)
         self.assertIn('debug.info(2, "l")', SOURCE)
         self.assertIn("first read at ", SOURCE)
@@ -29,9 +29,9 @@ class RuntimeDiagnosticsTests(unittest.TestCase):
         self.assertIn('if k == "JobId" then return CFG.__superz_job_id', SOURCE)
 
     def test_getservice_rejects_known_non_service_classes(self):
-        self.assertIn("local SERVICE_CLASSES = {}", SOURCE)
-        self.assertIn("return API.classes[name] ~= nil and SERVICE_CLASSES[name] == true", SOURCE)
-        self.assertIn('if R.type(svc) == "string" and not isServiceClass(svc) then', SOURCE)
+        self.assertIn("R.SERVICE_CLASSES = {}", SOURCE)
+        self.assertIn("return API.classes[name] ~= nil and R.SERVICE_CLASSES[name] == true", SOURCE)
+        self.assertIn('if R.type(svc) == "string" and not R.isServiceClass(svc) then', SOURCE)
         self.assertIn('if name == "FindService" then return nil end', SOURCE)
 
     def test_getservice_allowlist_includes_core_services(self):

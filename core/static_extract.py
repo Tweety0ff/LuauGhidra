@@ -366,7 +366,9 @@ def extract(src):
     # script. Their inner function is only `local state; while true do ...`,
     # so exclude that VM-loop shape before choosing the main script proto.
     script_protos = [p for p in protos
-                     if not is_vm_loop_proto(p["parts"][2]) and is_script_body(p["parts"][2])]
+                     if not is_vm_loop_proto(p["parts"][2])
+                     and not is_module(p["parts"][2])
+                     and is_script_body(p["parts"][2])]
     if not script_protos:
         raise ValueError("no non-VM script proto found (" + proto_shape_diagnostics(table) + ")")
     main = max(script_protos, key=lambda x: x["size"])

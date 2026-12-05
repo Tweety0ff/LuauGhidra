@@ -24,6 +24,12 @@ class SchedulerAndInstanceModelTests(unittest.TestCase):
         self.assertIn('queueThread({ rec = { params = {}, block = curBlock() }', self.source)
         self.assertIn('queueThread({ rec = { params = {}, block = { lines = {}, waits = {} } }', self.source)
 
+
+    def test_nested_callbacks_restore_their_own_thread_identity(self):
+        runner = self.source[self.source.index('local function runInBlock(block, fn, ...)'):self.source.index('-- Runs `fn` with fresh parameter proxies', self.source.index('local function runInBlock(block, fn, ...)'))]
+        self.assertIn('local res = table.pack(coroutine.resume(th, ...))', runner)
+        self.assertIn('lastThread = th', runner)
+
     def test_cancel_marks_pending_thread_before_close(self):
         cancel = self.source[self.source.index('cancel = function(...)'):self.source.index('synchronize = function()', self.source.index('cancel = function(...)'))]
         self.assertIn('SCHEDULED[th]', cancel)

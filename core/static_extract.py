@@ -144,7 +144,9 @@ def is_zero_arg_fn(n):
 def unwrap_proto(fn):
     """function(C,O,p) [stmts] return function(a,b,c,d) [preamble] return function() BODY end end end
     -> (f1, f2, f3, preamble_statements) or None."""
-    if fn["type"] != "AstExprFunction" or len(fn["args"]) != 3:
+    # v15.2 closure makers may carry extra captured/runtime parameters.
+    # The first argument remains the VM context used by resolve().
+    if fn["type"] != "AstExprFunction" or len(fn["args"]) < 1:
         return None
     b1 = fn["body"]["body"]
     if len(b1) != 1 or b1[0]["type"] != "AstStatReturn" or len(b1[0]["list"]) != 1:
@@ -283,9 +285,12 @@ def proto_shape_diagnostics(table, sample_limit=8):
         numeric_functions += 1
         args = value.get("args") or []
         body = ((value.get("body") or {}).get("body") or [])
-        if len(args) != 3:
-            reject("arity-%d" % len(args), key, value)
+        if not args:
+            reject("outer-arity-0", key, value)
             continue
+        if len(args) != 3:
+            reason = "outer-arity-%d" % len(args)
+            reasons[reason] = reasons.get(reason, 0) + 1
         if len(body) != 1 or body[0].get("type") != "AstStatReturn":
             reject("outer-body-not-single-return", key, value)
             continue

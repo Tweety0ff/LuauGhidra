@@ -1116,9 +1116,14 @@ local function runHandlers()
         while i <= #HANDLERS do
                 local h = HANDLERS[i]
                 i += 1
-                popTo(1)
-                local ok, err = R.pcall(runInBlock, h.rec.block, h.fn, R.unpack(h.args, 1, h.n))
-                if not ok and err == ABORT then return end
+                local hierarchy = h.signalName == "AncestryChanged" or h.signalName == "ChildAdded"
+                        or h.signalName == "ChildRemoved" or h.signalName == "DescendantAdded"
+                        or h.signalName == "DescendantRemoving"
+                if not hierarchy then
+                        popTo(1)
+                        local ok, err = R.pcall(runInBlock, h.rec.block, h.fn, R.unpack(h.args, 1, h.n))
+                        if not ok and err == ABORT then return end
+                end
         end
 end
 
@@ -1434,6 +1439,18 @@ local function fireDescendantSignal(ancestor, signalName, descendant)
         end
 end
 
+local function subtree(root)
+        local out, seen = {}, {}
+        local function visit(node)
+                if not isP(node) or seen[node] then return end
+                seen[node] = true
+                R.insert(out, node)
+                for _, child in kidsOf(node) do visit(child) end
+        end
+        visit(root)
+        return out
+end
+
 local function setParent(child, parent)
         local ci = INFO[child]
         if not ci then return end
@@ -1450,9 +1467,10 @@ local function setParent(child, parent)
         end
         local old = ci.props.Parent
         if old == parent then return end
+        local moved = subtree(child)
         if isP(old) then
                 fireHierarchySignal(old, "ChildRemoved", child)
-                fireDescendantSignal(old, "DescendantRemoving", child)
+                for _, node in moved do fireDescendantSignal(old, "DescendantRemoving", node) end
                 local list = kidsOf(old)
                 for i = #list, 1, -1 do
                         if list[i] == child then R.remove(list, i) end
@@ -1465,10 +1483,12 @@ local function setParent(child, parent)
                 if not exists then R.insert(list, child) end
         end
         ci.props.Parent = parent
-        fireHierarchySignal(child, "AncestryChanged", child, parent)
+        for _, node in moved do
+                fireHierarchySignal(node, "AncestryChanged", node, INFO[node].props.Parent)
+        end
         if isP(parent) then
                 fireHierarchySignal(parent, "ChildAdded", child)
-                fireDescendantSignal(parent, "DescendantAdded", child)
+                for _, node in moved do fireDescendantSignal(parent, "DescendantAdded", node) end
         end
         local rc = REALV[child]
         if rc ~= nil and R.typeof(rc) == "Instance" then

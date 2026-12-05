@@ -1404,6 +1404,9 @@ local function setParent(child, parent)
                         instName(child), isP(parent) and instName(parent) or "NULL"), 0)
         end
         if parent ~= nil and not isP(parent) then return end
+        if isP(parent) and INFO[parent] and INFO[parent].destroyed then
+                R.error("attempt to parent an Instance to a destroyed Instance", 0)
+        end
         if parent == child or (isP(parent) and isInParentChain(parent, child)) then
                 R.error("attempt to set an Instance as its own ancestor", 0)
         end

@@ -78,7 +78,12 @@ class SchedulerAndInstanceModelTests(unittest.TestCase):
         self.assertIn('local wasRunning = DEFERRED.running', handlers)
         self.assertIn('DEFERRED.running = true', handlers)
         self.assertIn('DEFERRED.running = wasRunning', handlers)
-        self.assertIn('if not ok and err == ABORT then', handlers)
+
+    def test_event_handlers_detect_abort_from_run_in_block_result(self):
+        handlers = self.source[self.source.index('local function runHandlers()'):self.source.index('local function runDeferred()', self.source.index('local function runHandlers()'))]
+        self.assertIn('local ok, result = R.pcall(runInBlock', handlers)
+        self.assertIn('result[1] == false and result[2]', handlers)
+        self.assertIn('if handlerError == ABORT then', handlers)
 
     def test_deferred_runner_restores_running_flag_after_abort(self):
         runner = self.source[self.source.index('local function runDeferred()'):self.source.index('open-ended blocks', self.source.index('local function runDeferred()'))]

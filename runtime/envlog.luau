@@ -3088,7 +3088,9 @@ E.buffer = (function()
         for _, nm in { "writei8", "writeu8" } do
                 local orig = buffer[nm]
                 b[nm] = function(buf, off, v)
-                        if R.type(v) == "number" and (v >= 256 or v < -128) and buffer.len(buf) > 4096 then
+                        local invalid = nm == "writei8" and (v > 127 or v < -128)
+                                or nm == "writeu8" and (v > 255 or v < 0)
+                        if R.type(v) == "number" and invalid and buffer.len(buf) > 4096 then
                                 tamperCount += 1
                                 if not TRIGGER then noteTrigger() end
                                 if (CFG.oplog or CFG.inline_probe) and E.__OPDUMP then E.__OPDUMP() end
@@ -3100,7 +3102,9 @@ E.buffer = (function()
         for _, nm in { "writei16", "writeu16" } do
                 local orig = buffer[nm]
                 b[nm] = function(buf, off, v)
-                        if R.type(v) == "number" and (v >= 65536 or v < -32768) and buffer.len(buf) > 4096 then
+                        local invalid = nm == "writei16" and (v > 32767 or v < -32768)
+                                or nm == "writeu16" and (v > 65535 or v < 0)
+                        if R.type(v) == "number" and invalid and buffer.len(buf) > 4096 then
                                 tamperCount += 1
                                 if not TRIGGER then noteTrigger() end
                                 if (CFG.oplog or CFG.inline_probe) and E.__OPDUMP then E.__OPDUMP() end

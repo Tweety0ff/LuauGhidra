@@ -1046,7 +1046,7 @@ end
 -- game.DescendantRemoving; running those early looks like tampering)
 local HANDLERS = {}
 
-function captureFunction(fn, names, args, defer)
+function captureFunction(fn, names, args, defer, eventMeta)
         local fid = FUNCS[fn]
         if fid and not defer then return "\3" .. fid .. "\4" end
         nextFid += 1
@@ -1072,7 +1072,11 @@ function captureFunction(fn, names, args, defer)
                 end
         end
         if defer == "handler" then
-                R.insert(HANDLERS, { rec = rec, fn = fn, args = callArgs, n = args and args.n or #callArgs })
+                local h = { rec = rec, fn = fn, args = callArgs, n = args and args.n or #callArgs,
+                        signalKey = eventMeta and eventMeta.signalKey, signalName = eventMeta and eventMeta.signalName,
+                        once = eventMeta and eventMeta.once or false, fired = false }
+                R.insert(HANDLERS, h)
+                rec.handler = h
                 return "\3" .. fid .. "\4"
         end
         if defer then
@@ -1396,6 +1400,40 @@ local function isInParentChain(child, ancestor)
         end
         return false
 end
+local function fireHierarchySignal(instance, signalName, ...)
+        if not isP(instance) then return end
+        local signalKey = INFO[instance] and (INFO[instance].id .. "." .. signalName)
+        if not signalKey then return end
+        local eventArgs = table.pack(...)
+        local i = 1
+        while i <= #HANDLERS do
+                local h = HANDLERS[i]
+                i += 1
+                local conn = h.connection
+                local connected = not conn or (INFO[conn] and INFO[conn].props.Connected ~= false)
+                if h.signalKey == signalKey and connected and not h.fired then
+                        if h.once then
+                                h.fired = true
+                                if conn and INFO[conn] then INFO[conn].props.Connected = false end
+                        end
+                        popTo(1)
+                        local ok, err = R.pcall(runInBlock, h.rec.block, h.fn,
+                                R.unpack(eventArgs, 1, eventArgs.n))
+                        if not ok and err == ABORT then R.error(err, 0) end
+                end
+        end
+end
+
+local function fireDescendantSignal(ancestor, signalName, descendant)
+        local current = ancestor
+        local seen = {}
+        while isP(current) and not seen[current] do
+                seen[current] = true
+                fireHierarchySignal(current, signalName, descendant)
+                current = INFO[current] and INFO[current].props.Parent
+        end
+end
+
 local function setParent(child, parent)
         local ci = INFO[child]
         if not ci then return end
@@ -1413,6 +1451,8 @@ local function setParent(child, parent)
         local old = ci.props.Parent
         if old == parent then return end
         if isP(old) then
+                fireHierarchySignal(old, "ChildRemoved", child)
+                fireDescendantSignal(old, "DescendantRemoving", child)
                 local list = kidsOf(old)
                 for i = #list, 1, -1 do
                         if list[i] == child then R.remove(list, i) end
@@ -1425,6 +1465,11 @@ local function setParent(child, parent)
                 if not exists then R.insert(list, child) end
         end
         ci.props.Parent = parent
+        fireHierarchySignal(child, "AncestryChanged", child, parent)
+        if isP(parent) then
+                fireHierarchySignal(parent, "ChildAdded", child)
+                fireDescendantSignal(parent, "DescendantAdded", child)
+        end
         local rc = REALV[child]
         if rc ~= nil and R.typeof(rc) == "Instance" then
                 local rp = isP(parent) and REALV[parent] or nil
@@ -1815,9 +1860,14 @@ local function onCall(p, ...)
                                 end
                         end
                 end
-                local fnTok = R.type(a1) == "function" and captureFunction(a1, SIGNAL_PARAMS[sigName] or { "..." }, nil, "handler") or fmt(a1)
+                local fnTok = R.type(a1) == "function" and captureFunction(a1, SIGNAL_PARAMS[sigName] or { "..." }, nil, "handler",
+                        { signalKey = sig and sig.sigKey, signalName = sigName, once = name == "Once" }) or fmt(a1)
                 local conn = callP(calleeText .. "(" .. fnTok .. ")", "connection", "RBXScriptConnection")
                 INFO[conn].props.Connected = true
+                if R.type(a1) == "function" then
+                        local rec = FREC[ R.tonumber(R.match(fnTok, "^\3(%d+)\4$")) ]
+                        if rec and rec.handler then rec.handler.connection = conn end
+                end
                 return conn
         end
         if name == "Wait" and isMethod then

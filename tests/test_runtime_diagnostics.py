@@ -28,6 +28,17 @@ class RuntimeDiagnosticsTests(unittest.TestCase):
         self.assertIn('if p == GAMEP or info.className == "DataModel" then', SOURCE)
         self.assertIn('if k == "JobId" then return CFG.__superz_job_id', SOURCE)
 
+    def test_getservice_rejects_known_non_service_classes(self):
+        self.assertIn("local SERVICE_CLASSES = {}", SOURCE)
+        self.assertIn("return API.classes[name] ~= nil and SERVICE_CLASSES[name] == true", SOURCE)
+        self.assertIn('if R.type(svc) == "string" and not isServiceClass(svc) then', SOURCE)
+        self.assertIn('if name == "FindService" then return nil end', SOURCE)
+
+    def test_getservice_allowlist_includes_core_services(self):
+        for name in ("Workspace", "Players", "RunService", "ReplicatedStorage",
+                     "ServerStorage", "ServerScriptService", "HttpService", "TweenService"):
+            self.assertIn('"' + name + '"', SOURCE)
+
 
 if __name__ == "__main__":
     unittest.main()

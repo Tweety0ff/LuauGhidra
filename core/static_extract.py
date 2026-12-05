@@ -1,0 +1,323 @@
+#!/usr/bin/env python3
+"""Static extractor for the *second chunk* of Luraph v15.2 scripts.
+
+The first Luraph stage unpacks a second Lua chunk of the shape
+
+    return setmetatable({ <VM helpers>, [N] = function(C,O,p) return function(...) ... end end, ... }, {}):X(...)
+
+The numeric closure makers hold the real script as (minified) Luau source; only
+a few helper calls (`C:QH(..)`, `C[20](..)`, ...) hide it. This tool parses the
+chunk with luau-ast, cuts the script protos out, resolves the helper calls back
+to plain Luau and prints the result.
+
+usage: static_extract.py <chunk.luau> <out.lua>
+exit:  0 = ok, 2 = chunk has no extractable script
+"""
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import luauast  # noqa: E402
+import backend  # noqa: E402
+
+PREAMBLE = """local function __unpackn(t)
+  return table.unpack(t, 1, t.n)
+end
+local function __setmulti(t, off, ...)
+  local v = table.pack(...)
+  table.move(v, 1, v.n, off + 1, t)
+end
+local function __append(dst, off, v)
+  for i = 1, v.n do
+    dst[off + i] = v[i]
+  end
+  dst.n = off + v.n
+end
+local function __scope(a, b, slots)
+  return slots
+end
+"""
+
+
+def loc_range(node):
+    a, b = node["location"].split(" - ")
+    return int(a.split(",")[1]), int(b.split(",")[1])
+
+
+def walk(node, fn):
+    """Post-order walk that lets `fn` replace nodes."""
+    if isinstance(node, dict):
+        for k, v in list(node.items()):
+            if k == "location":
+                continue
+            node[k] = walk(v, fn)
+        return fn(node)
+    if isinstance(node, list):
+        for i, v in enumerate(node):
+            node[i] = walk(v, fn)
+    return node
+
+
+def find_vm_table(root):
+    """`return setmetatable({...}, {}):X(...)` -> the helper table node."""
+    body = root.get("body") or []
+    if len(body) != 1 or body[0]["type"] != "AstStatReturn" or not body[0]["list"]:
+        return None
+    call = body[0]["list"][0]
+    if call["type"] != "AstExprCall" or call["func"]["type"] != "AstExprIndexName":
+        return None
+    inner = call["func"]["expr"]
+    if inner["type"] != "AstExprCall" or inner["func"].get("global") != "setmetatable":
+        return None
+    if not inner["args"] or inner["args"][0]["type"] != "AstExprTable":
+        return None
+    return inner["args"][0]
+
+
+def key_of(item):
+    k = item.get("key")
+    if item["kind"] == "record":
+        return k["value"] if k else None
+    if item["kind"] == "general" and k and k["type"] == "AstExprConstantNumber":
+        return int(k["value"])
+    return None
+
+
+def builtin_map(table):
+    """numeric key -> AST node of the builtin it aliases (string.match, pcall, ...)."""
+    out = {}
+    for it in table["items"]:
+        k = key_of(it)
+        v = it["value"]
+        if isinstance(k, int) and v["type"] in ("AstExprGlobal", "AstExprIndexName") and \
+                (v["type"] == "AstExprGlobal" or v["expr"]["type"] == "AstExprGlobal"):
+            out[k] = v
+    return out
+
+
+def text_of(src, node):
+    a, b = loc_range(node)
+    return src[a:b]
+
+
+def find_helpers(table, src, bmap):
+    """Recognise the four helper methods by their *shape* (names are random per script)."""
+    pack_keys = {k for k, v in bmap.items() if v["type"] == "AstExprIndexName" and v["index"] == "pack"
+                 and v["expr"].get("global") == "table"}
+    unpack_keys = {k for k, v in bmap.items() if v.get("global") == "unpack"
+                   or (v["type"] == "AstExprIndexName" and v["index"] == "unpack")}
+    helpers = {}
+    for it in table["items"]:
+        k = key_of(it)
+        v = it["value"]
+        if not isinstance(k, str) or v["type"] != "AstExprFunction":
+            continue
+        t = re.sub(r"\s+", "", text_of(src, v))
+        nargs = len(v["args"])
+        m = re.fullmatch(r"function\(\w+,(\w+)\)return\w+\[(\d+)\]\(\1,1,\1\.n\);?end", t)
+        if m and int(m.group(2)) in unpack_keys and nargs == 2:
+            helpers[k] = "__unpackn"
+            continue
+        if v.get("vararg") and nargs == 3 and re.search(r"=\w+\[(\d+)\]\(\.\.\.\)", t) and \
+                int(re.search(r"=\w+\[(\d+)\]\(\.\.\.\)", t).group(1)) in pack_keys and ".n,p+1" in t.replace(" ", "") or \
+                (v.get("vararg") and nargs == 3 and re.search(r"local\w+=\w+\[(\d+)\]\(\.\.\.\);\w+\[\d+\]\(\w+,1,\w+\.n,\w+\+1,\w+\);?end$", t)
+                 and int(re.search(r"\[(\d+)\]\(\.\.\.\)", t).group(1)) in pack_keys):
+            helpers[k] = "__setmulti"
+            continue
+        if nargs == 4 and re.fullmatch(r"function\(\w+,\w+,(\w+),(\w+)\)for\w+=1,\2\.n,1do\w+\[\1\+\w+\]=\2\[\w+\];end;\w+\.n=\1\+\2\.n;?end", t):
+            helpers[k] = "__append"
+            continue
+        if nargs == 7 and "[-2]" in t and "[-1]" in t:
+            helpers[k] = "__scope"
+            continue
+    return helpers
+
+
+def is_zero_arg_fn(n):
+    return n is not None and n["type"] == "AstExprFunction" and not n["args"] and not n.get("vararg")
+
+
+def unwrap_proto(fn):
+    """function(C,O,p) [stmts] return function(a,b,c,d) [preamble] return function() BODY end end end
+    -> (f1, f2, f3, preamble_statements) or None."""
+    if fn["type"] != "AstExprFunction" or len(fn["args"]) != 3:
+        return None
+    b1 = fn["body"]["body"]
+    if len(b1) != 1 or b1[0]["type"] != "AstStatReturn" or len(b1[0]["list"]) != 1:
+        return None
+    f2 = b1[0]["list"][0]
+    if f2["type"] != "AstExprFunction":
+        return None
+    b2 = f2["body"]["body"]
+    if not b2 or b2[-1]["type"] != "AstStatReturn" or len(b2[-1]["list"]) != 1:
+        return None
+    f3 = b2[-1]["list"][0]
+    if not is_zero_arg_fn(f3):
+        return None
+    return fn, f2, f3, b2[:-1]
+
+
+def is_module(f3):
+    """body = `local p = {} ... return p`"""
+    b = f3["body"]["body"]
+    if len(b) < 2 or b[-1]["type"] != "AstStatReturn" or len(b[-1]["list"]) != 1:
+        return False
+    r = b[-1]["list"][0]
+    return r["type"] == "AstExprLocal"
+
+
+def resolve(proto, bmap, helpers, table_helper_names):
+    f1 = proto[0]
+    cloc = f1["args"][0]["location"]
+
+    def is_c(n):
+        return n["type"] == "AstExprLocal" and n["local"]["location"] == cloc
+
+    def fix(n):
+        t = n["type"]
+        if t == "AstExprCall":
+            f = n["func"]
+            if f["type"] == "AstExprIndexName" and f.get("op") == ":" and is_c(f["expr"]) \
+                    and f["index"] in helpers:
+                n["func"] = {"type": "AstExprGlobal", "global": helpers[f["index"]]}
+                # `C:QH(x)` passes self implicitly: args stay as written
+        elif t == "AstExprIndexExpr":
+            if is_c(n["expr"]) and n["index"]["type"] == "AstExprConstantNumber":
+                k = int(n["index"]["value"])
+                if k in bmap:
+                    return json.loads(json.dumps(bmap[k]))
+        return n
+
+    return walk(f1["body"], fix) and f1
+
+
+def render_body(fn3, indent_depth):
+    p = luauast.Printer("  ")
+    p.block(fn3["body"], indent_depth)
+    return "\n".join(p.lines)
+
+
+def parse_errors(text):
+    """[(line0, col0, message)] from luau-ast, [] when the text parses."""
+    import tempfile
+    import harness
+    fd, path = tempfile.mkstemp(suffix=".lua")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(text.encode("latin-1"))
+        r = harness.run_luau_ast(path)
+    finally:
+        os.remove(path)
+    if r.returncode == 0:
+        return []
+    err = r.stderr.decode("latin-1")
+    found = re.findall(r"\((\d+), (\d+)\) - \(\d+, \d+\) - ([^\n]+)", err)
+    if not found:
+        raise SyntaxError(err.strip()[:500] or "luau-ast failed")
+    return [(int(a), int(b), m) for a, b, m in found]
+
+
+def repair_ambiguous(text, max_rounds=50):
+    """Luau refuses `stmt\n(expr).x = y` as ambiguous: put the `;` exactly where it complains."""
+    for _ in range(max_rounds):
+        errs = parse_errors(text)
+        if not errs:
+            return text
+        lines = text.split("\n")
+        fixed = 0
+        for ln, col, msg in sorted(set(errs), reverse=True):
+            if "Ambiguous syntax" in msg and ln < len(lines) and lines[ln][col:col + 1] == "(":
+                lines[ln] = lines[ln][:col] + ";" + lines[ln][col:]
+                fixed += 1
+        if not fixed:
+            raise SyntaxError("not valid Luau: " + "; ".join("(%d,%d) %s" % e for e in errs[:3]))
+        text = "\n".join(lines)
+    raise SyntaxError("too many ambiguity repairs")
+
+
+def extract(src):
+    root = luauast.parse(src)
+    table = find_vm_table(root)
+    if table is None:
+        raise ValueError("chunk is not a Luraph v15.2 second stage")
+    bmap = builtin_map(table)
+    helpers = find_helpers(table, src, bmap)
+
+    protos = []
+    for it in table["items"]:
+        k = key_of(it)
+        if not isinstance(k, int) or it["value"]["type"] != "AstExprFunction":
+            continue
+        u = unwrap_proto(it["value"])
+        if u:
+            a, b = loc_range(it["value"])
+            protos.append({"key": k, "size": b - a, "parts": u})
+    if not protos:
+        raise ValueError("no script protos found")
+
+    main = max(protos, key=lambda x: x["size"])
+    libs = [p for p in protos if p is not main and is_module(p["parts"][2]) and p["size"] > 4096]
+    libs.sort(key=lambda p: p["key"])
+    # a script must really contain game code, not only VM glue
+    if main["size"] < 2048:
+        raise ValueError("script proto too small")
+
+    for p in libs + [main]:
+        resolve(p["parts"], bmap, helpers, None)
+
+    # main: `local M = p[N]` preamble slots (module wiring)
+    main_f1, main_f2, main_f3, pre = main["parts"]
+    out = [PREAMBLE.rstrip("\n")]
+    pn = ", ".join(a["name"] for a in main_f1["args"])
+    out.append("local %s = %s" % (pn, ", ".join(["{}"] * len(main_f1["args"]))))
+
+    slot_names = []
+    for st in pre:
+        if st["type"] == "AstStatLocal" and len(st["vars"]) == 1 and st["values"] and \
+                st["values"][0]["type"] == "AstExprIndexExpr" and \
+                st["values"][0]["index"]["type"] == "AstExprConstantNumber":
+            slot_names.append((int(st["values"][0]["index"]["value"]), st["vars"][0]["name"]))
+    slot_names.sort()
+
+    lib_vars = []
+    for i, lib in enumerate(libs):
+        name = "__lib" if i == 0 else "__lib%d" % (i + 1)
+        lib_vars.append(name)
+        out.append("local %s = (function()" % name)
+        out.append(render_body(lib["parts"][2], 1))
+        out.append("end)()")
+    for (slot, vname), lv in zip(slot_names, lib_vars):
+        out.append("local %s = %s" % (vname, lv))
+
+    out.append("local __main = (function()")
+    out.append(render_body(main_f3, 1))
+    out.append("end)")
+    out.append("return __main()")
+    text = repair_ambiguous("\n".join(out) + "\n")
+    return text, {"main_key": main["key"], "libs": [l["key"] for l in libs],
+                                    "protos": len(protos), "helpers": helpers}
+
+
+def main():
+    if len(sys.argv) < 3:
+        print(__doc__)
+        return 1
+    src = open(sys.argv[1], encoding="latin-1").read()
+    try:
+        text, info = backend.run_big_stack(extract, src)
+    except (ValueError, SyntaxError, RuntimeError) as e:
+        sys.stderr.write("static-extract: %s\n" % e)
+        return 2
+    with open(sys.argv[2], "wb") as f:
+        f.write(text.encode("latin-1"))
+    sys.stderr.write("static-extract: main=[%s] libs=%s protos=%d lines=%d\n" % (
+        info["main_key"], info["libs"], info["protos"], text.count("\n")))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

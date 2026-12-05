@@ -20,7 +20,8 @@ class Path2DReplayKeyTests(unittest.TestCase):
     def test_unknown_control_point_geometry_fails_closed(self):
         self.assertIn('return nil, "control-points-unknown"', self.key_builder)
         self.assertIn('return nil, "control-point-geometry-unknown"', self.key_builder)
-        self.assertIn("addUDim2(ctor.args[j])", self.key_builder)
+        self.assertIn("local value = ctor.args[j]", self.key_builder)
+        self.assertIn("addUDim2(value)", self.key_builder)
 
     def test_omitted_tangents_match_zero_defaults_in_curve_model(self):
         self.assertIn('if value == nil and j > 1 then', self.key_builder)

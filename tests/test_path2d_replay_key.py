@@ -30,7 +30,7 @@ class Path2DReplayKeyTests(unittest.TestCase):
 
     def test_replay_lookup_is_guarded_by_a_complete_key(self):
         self.assertIn(
-            "local replayKey, keyError = p2dKey(name, args, self, sinfo)",
+            "local replayKey = p2dKey(name, args, self, sinfo)",
             self.source,
         )
         self.assertIn("local rec = replayKey and __P2D and __P2D[replayKey]", self.source)

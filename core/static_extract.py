@@ -350,7 +350,16 @@ def extract(src):
     libs.sort(key=lambda p: p["key"])
     # a script must really contain game code, not only VM glue
     if main["size"] < 2048:
-        raise ValueError("script proto too small")
+        candidates = []
+        for p in sorted(protos, key=lambda x: x["size"], reverse=True)[:8]:
+            f1, f2, f3, pre = p["parts"]
+            candidates.append(
+                "%s:size-%d:outer-args-%d/body-%d:middle-args-%d/body-%d:inner-body-%d"
+                % (p["key"], p["size"], len(f1["args"]), len(f1["body"]["body"]),
+                   len(f2["args"]), len(f2["body"]["body"]), len(f3["body"]["body"]))
+            )
+        raise ValueError("script proto too small (minimum=2048; candidates="
+                         + ", ".join(candidates) + ")")
 
     for p in libs + [main]:
         resolve(p["parts"], bmap, helpers, None)

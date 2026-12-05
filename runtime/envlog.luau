@@ -3185,6 +3185,15 @@ E.buffer = (function()
                                         R.insert(bufferTrace, call)
                                         if #bufferTrace > 24 then R.remove(bufferTrace, 1) end
                                         local result = { R.pcall(original, ...) }
+                                        if result[1] then
+                                                local returned = result[2]
+                                                local rt = R.type(returned)
+                                                if rt == "number" or rt == "boolean" then
+                                                        bufferTrace[#bufferTrace] = call .. " => " .. rt .. "(" .. R.tostring(returned) .. ")"
+                                                elseif rt == "string" then
+                                                        bufferTrace[#bufferTrace] = call .. " => string(len=" .. R.tostring(#returned) .. ")"
+                                                end
+                                        end
                                         if not result[1] then
                                                 local err = result[2]
                                                 -- Include recent successful buffer operations to locate the

@@ -1147,10 +1147,13 @@ local function runDeferred()
                 end)
                 local d = R.remove(DEFERRED, 1)
                 if d.state == "cancelled" or coroutine.status(d.thread) ~= "suspended" then
+                        local isCurrent = SCHEDULED[d.thread] == d
                         d.state = "cancelled"
-                        if SCHEDULED[d.thread] == d then SCHEDULED[d.thread] = nil end
-                        if d.rec and d.rec.block then
-                                R.insert(d.rec.block.lines, { text = "-- [envlog] cancelled before it ran" })
+                        if isCurrent then
+                                SCHEDULED[d.thread] = nil
+                                if d.rec and d.rec.block then
+                                        R.insert(d.rec.block.lines, { text = "-- [envlog] cancelled before it ran" })
+                                end
                         end
                 else
                         d.state = "running"

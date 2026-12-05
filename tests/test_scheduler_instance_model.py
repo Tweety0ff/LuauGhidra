@@ -55,6 +55,14 @@ class SchedulerAndInstanceModelTests(unittest.TestCase):
         self.assertIn('queueThread({ rec = { params = {}, block = curBlock() }, thread = th', wait)
         self.assertIn('return coroutine.yield(ret1, ret2)', wait)
 
+
+    def test_scheduled_callback_errors_are_not_marked_completed(self):
+        runner = self.source[self.source.index('local function runDeferred()'):self.source.index('open-ended blocks', self.source.index('local function runDeferred()'))]
+        self.assertIn('local failed = not ok or (R.type(result) == "table" and result[1] == false)', runner)
+        self.assertIn('if failed then', runner)
+        self.assertIn('d.state = "failed"', runner)
+        self.assertIn('d.error = runError', runner)
+
     def test_deferred_runner_restores_running_flag_after_abort(self):
         runner = self.source[self.source.index('local function runDeferred()'):self.source.index('open-ended blocks', self.source.index('local function runDeferred()'))]
         self.assertIn('if DEFERRED.running then return end', runner)

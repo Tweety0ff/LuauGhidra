@@ -88,6 +88,8 @@ class ProtoShapeDiagnosticTests(unittest.TestCase):
         self.assertFalse(static_extract.is_script_body(vm_loop))
         self.assertFalse(static_extract.is_vm_loop_proto(script))
         self.assertTrue(static_extract.is_script_body(script))
+        self.assertIn('and not is_module(p["parts"][2])',
+                      (ROOT / "core" / "static_extract.py").read_text(encoding="utf-8"))
 
     def test_limits_diagnostic_samples(self):
         table = {"items": [numeric_entry(i, function(args=1)) for i in range(12)]}

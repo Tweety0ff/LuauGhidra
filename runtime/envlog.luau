@@ -3184,6 +3184,17 @@ E.buffer = (function()
                                         call = call .. ")"
                                         R.insert(bufferTrace, call)
                                         if #bufferTrace > 24 then R.remove(bufferTrace, 1) end
+                                        local callerStack = ""
+                                        if methodName == "readstring" then
+                                                -- Capture the VM call chain before pcall unwinds it.
+                                                for level = 2, 8 do
+                                                        local src, line, fname = debug.info(level, "sln")
+                                                        if not src then break end
+                                                        callerStack = callerStack .. (callerStack == "" and "" or " <- ")
+                                                                .. R.tostring(src) .. ":" .. R.tostring(line)
+                                                                .. (fname and (" " .. fname) or "")
+                                                end
+                                        end
                                         local result = { R.pcall(original, ...) }
                                         if result[1] then
                                                 local returned = result[2]
@@ -3209,6 +3220,7 @@ E.buffer = (function()
                                                                 .. (okArg and argText or "<unavailable>") .. "]"
                                                 end
                                                 detail = detail .. " [buffer-history=" .. R.concat(bufferTrace, " <- ") .. "]"
+                                                if callerStack ~= "" then detail = detail .. " [buffer-callers=" .. callerStack .. "]" end
                                                 R.error(detail, 0)
                                         end
                                         return R.unpack(result, 2)

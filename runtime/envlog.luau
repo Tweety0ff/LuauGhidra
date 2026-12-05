@@ -2066,14 +2066,14 @@ if name == "HttpGet" or name == "HttpGetAsync" or name == "HttpPost" or name == 
                 if rec and CFG.p2d_check then
                         -- --cfg p2d_check=true: compare the offline model with recorded answers
                         local ok, r = R.pcall(CHAIN.p2d.answer, self, name, args[1])
-                        R.print(MARK .. "P2DCHECK " .. p2dKey(name, args) .. "\t" .. R.tostring(rec) .. "\t" .. R.tostring(ok and r)
+                        R.print(MARK .. "P2DCHECK " .. p2dKey(name, args, self, sinfo) .. "\t" .. R.tostring(rec) .. "\t" .. R.tostring(ok and r)
                                 .. "\t" .. ((ok and r == rec) and "same" or "DIFF"))
                 end
                 if not rec and not CFG.p2d_nomodel then
                         local ok, r = R.pcall(CHAIN.p2d.answer, self, name, args[1])
                         if ok and r then
                                 rec = r
-                                R.insert(P2D_LOG, p2dKey(name, args) .. "\t" .. r .. "\tmodel")
+                                R.insert(P2D_LOG, p2dKey(name, args, self, sinfo) .. "\t" .. r .. "\tmodel")
                         end
                 end
                 if not rec then P2D_MISS = true end
@@ -2111,7 +2111,7 @@ if name == "HttpGet" or name == "HttpGetAsync" or name == "HttpPost" or name == 
                                 if isInst and r.ClassName == "Path2D" then
                                         local enc = {}
                                         for i = 2, res.n do enc[#enc + 1] = p2dEncode(res[i]) or "?" end
-                                        R.insert(P2D_LOG, p2dKey(name, args) .. "\t" .. R.concat(enc, "\t"))
+                                        R.insert(P2D_LOG, p2dKey(name, args, self, sinfo) .. "\t" .. R.concat(enc, "\t"))
                                 end
                                 local outv, good = {}, true
                                 for i = 2, res.n do

@@ -3159,6 +3159,7 @@ E.buffer = (function()
         -- Keep the diagnostic wrapper outside the individual tamper/dump wrappers
         -- so it also covers those paths, without changing normal execution.
         if CFG.debug_pcall then
+                local bufferTrace = {}
                 local function describeArg(v)
                         local t = R.type(v)
                         if t == "buffer" then
@@ -3174,11 +3175,20 @@ E.buffer = (function()
                                 b[methodName] = function(...)
                                         local argc = select("#", ...)
                                         local argv = { ... }
+                                        local call = methodName .. "("
+                                        for i = 1, argc do
+                                                local okArg, argText = R.pcall(describeArg, argv[i])
+                                                if i > 1 then call = call .. "," end
+                                                call = call .. (okArg and argText or "?")
+                                        end
+                                        call = call .. ")"
+                                        R.insert(bufferTrace, call)
+                                        if #bufferTrace > 24 then R.remove(bufferTrace, 1) end
                                         local result = { R.pcall(original, ...) }
                                         if not result[1] then
                                                 local err = result[2]
-                                                -- Put diagnostics into the propagated error itself. Harness print
-                                                -- may be redirected or swallowed while a VM chunk is failing.
+                                                -- Include recent successful buffer operations to locate the
+                                                -- decoder state that produced an invalid read range.
                                                 local detail = "[buffer-fail] " .. methodName .. " argc=" .. R.tostring(argc)
                                                         .. " error=" .. R.tostring(err)
                                                         .. " tamperCount=" .. R.tostring(tamperCount)
@@ -3189,6 +3199,7 @@ E.buffer = (function()
                                                         detail = detail .. " [buffer-arg " .. R.tostring(i) .. "="
                                                                 .. (okArg and argText or "<unavailable>") .. "]"
                                                 end
+                                                detail = detail .. " [buffer-history=" .. R.concat(bufferTrace, " <- ") .. "]"
                                                 R.error(detail, 0)
                                         end
                                         return R.unpack(result, 2)

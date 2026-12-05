@@ -3181,6 +3181,9 @@ E.buffer = (function()
                                                 -- may be redirected or swallowed while a VM chunk is failing.
                                                 local detail = "[buffer-fail] " .. methodName .. " argc=" .. R.tostring(argc)
                                                         .. " error=" .. R.tostring(err)
+                                                        .. " tamperCount=" .. R.tostring(tamperCount)
+                                                        .. " undoPending=" .. R.tostring(#undo)
+                                                        .. " lastWriteOffset=" .. R.tostring(lastOff)
                                                 for i = 1, argc do
                                                         local okArg, argText = R.pcall(describeArg, argv[i])
                                                         detail = detail .. " [buffer-arg " .. R.tostring(i) .. "="

@@ -1163,19 +1163,21 @@ local function runDeferred()
                         end
                 else
                         d.state = "running"
-                        local ok, err = R.pcall(runInBlock, d.rec.block, d.thread, R.unpack(d.args, 1, d.n))
-                        if not ok then
+                        local ok, result = R.pcall(runInBlock, d.rec.block, d.thread, R.unpack(d.args, 1, d.n))
+                        local runError = not ok and result
+                                or (R.type(result) == "table" and not result[1] and result[2] or nil)
+                        if runError ~= nil then
                                 d.state = "failed"
-                                d.error = err
+                                d.error = runError
                         elseif coroutine.status(d.thread) == "dead" then
                                 d.state = "completed"
                         else
-                                -- A resumed coroutine may yield again. This offline scheduler
-                                -- does not advance wall-clock time; retain it as pending work.
+                                -- A resumed coroutine may yield again. Its task.wait call
+                                -- has already queued the next continuation in SCHEDULED.
                                 d.state = "suspended"
                         end
                         if SCHEDULED[d.thread] == d then SCHEDULED[d.thread] = nil end
-                        if not ok and err == ABORT then aborted = true end
+                        if runError == ABORT then aborted = true end
                 end
         end
         DEFERRED.running = false

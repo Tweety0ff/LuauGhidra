@@ -3160,11 +3160,20 @@ E.buffer = (function()
         -- so it also covers those paths, without changing normal execution.
         if CFG.debug_pcall then
                 local bufferTrace = {}
+                local bufferIds = {}
+                local nextBufferId = 0
                 local function describeArg(v)
                         local t = R.type(v)
                         if t == "buffer" then
+                                local id = R.rawget(bufferIds, v)
+                                if not id then
+                                        nextBufferId += 1
+                                        id = nextBufferId
+                                        R.rawset(bufferIds, v, id)
+                                end
                                 local ok, n = R.pcall(buffer.len, v)
-                                return ok and ("buffer(len=" .. R.tostring(n) .. ")") or "buffer(?)"
+                                return ok and ("buffer(id=" .. R.tostring(id) .. ",len=" .. R.tostring(n) .. ")")
+                                        or ("buffer(id=" .. R.tostring(id) .. ",?)")
                         end
                         if t == "string" then return R.sub(v, 1, 80) end
                         return t .. "(" .. R.tostring(v) .. ")"

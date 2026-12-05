@@ -3214,6 +3214,18 @@ E.buffer = (function()
                                                         .. " tamperCount=" .. R.tostring(tamperCount)
                                                         .. " undoPending=" .. R.tostring(#undo)
                                                         .. " lastWriteOffset=" .. R.tostring(lastOff)
+                                                if methodName == "readstring" and argc >= 3
+                                                        and R.type(argv[1]) == "buffer"
+                                                        and R.type(argv[2]) == "number"
+                                                        and R.type(argv[3]) == "number" then
+                                                        local okLen, bufferLen = R.pcall(buffer.len, argv[1])
+                                                        if okLen then
+                                                                detail = detail .. " [buffer-range offset=" .. R.tostring(argv[2])
+                                                                        .. " length=" .. R.tostring(argv[3])
+                                                                        .. " available=" .. R.tostring(bufferLen - argv[2])
+                                                                        .. " bufferLen=" .. R.tostring(bufferLen) .. "]"
+                                                        end
+                                                end
                                                 for i = 1, argc do
                                                         local okArg, argText = R.pcall(describeArg, argv[i])
                                                         detail = detail .. " [buffer-arg " .. R.tostring(i) .. "="

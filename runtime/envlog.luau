@@ -4395,9 +4395,9 @@ end
 E.Random = table.freeze({ new = nativeFn("Random.new", newRandom) })
 if NATIVE and not CFG.fake_random then E.Random = REAL_G.Random end
 if CFG.random_probe then
-        local inner = E.Random
-        E.Random = R.setmetatable({}, { __index = function(_, k) R.print("[Random.index]", R.tostring(k)); return inner[k] end,
-                __iter = function() R.print("[Random.iter]"); return R.next, inner end })
+        R.randomProbeInner = E.Random
+        E.Random = R.setmetatable({}, { __index = function(_, k) R.print("[Random.index]", R.tostring(k)); return R.randomProbeInner[k] end,
+                __iter = function() R.print("[Random.iter]"); return R.next, R.randomProbeInner end })
 end
 end
 -- Vector3 members on the native vector type. Roblox's engine gives vectors a

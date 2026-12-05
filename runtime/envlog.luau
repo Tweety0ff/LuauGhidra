@@ -2685,6 +2685,7 @@ PMT.__index = function(p, k)
                                 sigKey = info.id .. "." .. k })
                         return c
                 end
+                if kind == nil then remember(apiUnknownMembers, cls .. "." .. k) end
                 if kind == "prop" then
                         local vt = propType(cls, k)
                         if vt and NUMERIC_T[vt] then return NUM_DEFAULT[k] or 0 end
@@ -5943,10 +5944,13 @@ do
         end
 end
 function noteTrigger()
-        -- the last entered function is the corruption routine, the one before it
-        -- is the trap function that called it
-        local ent = E.__ENT
+        -- The entry ring is installed by the Luraph driver. Generic runs and
+        -- uninstrumented chunks may not have it; attribution must not itself
+        -- turn a caught integrity check into an unrelated nil-index crash.
+        local ent = R.rawget(E, "__ENT")
+        if R.type(ent) ~= "table" or R.type(ent.n) ~= "number" or ent.n < 2 then return end
         local routine = ent[ent.n % 64]
+        if routine == nil then return end
         for i = ent.n - 1, R.max(1, ent.n - 63), -1 do
                 local q = ent[i % 64]
                 if q ~= routine then
@@ -5961,6 +5965,8 @@ CFUNCS[E.debug.info] = true
 
 -- anything else resolves to a named proxy so executor APIs etc. show up
 local unknownGlobals = {}
+local unknownGlobalSites = {}
+local apiUnknownMembers = {}
 -- globals the script itself assigned (any value). A key that was written and
 -- later nil'd must read back as nil (real Luau state), NOT as a proxy: Luarmor
 ---style anti-dump consumes a handoff global (`_bsdata0 = nil`) before an inner
@@ -5987,6 +5993,9 @@ R.setmetatable(ENV, {
                 end
                 if CFG.ptrace then R.print("[unknown-global]", k) end
                 remember(unknownGlobals, k)
+                if not unknownGlobalSites[k] then
+                        unknownGlobalSites[k] = R.fmt("%s:%s", R.tostring(debug.info(2, "s")), R.tostring(debug.info(2, "l")))
+                end
                 R.rawset(ENV, k, p)
                 return p
         end,
@@ -6520,11 +6529,25 @@ if #remotes > 0 then
         R.insert(header, "-- remotes fired/invoked:")
         for _, rp in R.ipairs(remotes) do R.insert(header, "--   " .. exprOf(rp)) end
 end
+if tamperCount > 0 then
+        R.insert(header, R.fmt("-- warning: %d anti-tamper buffer guard event(s) suppressed", tamperCount))
+        if not TRIGGER then R.insert(header, "-- warning: anti-tamper trigger attribution unavailable (no usable proto entry ring)") end
+end
 if #unknownGlobals > 0 then
         local names = unknownGlobals
         if #names > 12 then names = { R.unpack(names, 1, 12) } ; R.insert(names, "...") end
         R.insert(header, R.fmt("-- warning: %d unknown global(s) were answered by ever-callable proxies "
                 .. "(guessed behaviour, see their call sites): %s", #unknownGlobals, R.concat(names, ", ")))
+        for i = 1, math.min(#unknownGlobals, 12) do
+                local name = unknownGlobals[i]
+                if unknownGlobalSites[name] then R.insert(header, "--   " .. name .. " first read at " .. unknownGlobalSites[name]) end
+        end
+end
+if #apiUnknownMembers > 0 then
+        local names = apiUnknownMembers
+        if #names > 12 then names = { R.unpack(names, 1, 12) }; R.insert(names, "...") end
+        R.insert(header, R.fmt("-- warning: %d member(s) are absent from the bundled Roblox API metadata; permissive proxy fallback used: %s",
+                #apiUnknownMembers, R.concat(names, ", ")))
 end
 if assumedCmp > 0 then
         R.insert(header, R.fmt("-- warning: %d comparison(s) on opaque values were assumed "

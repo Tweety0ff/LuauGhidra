@@ -66,8 +66,8 @@ class ProtoShapeDiagnosticTests(unittest.TestCase):
     def test_limits_diagnostic_samples(self):
         table = {"items": [numeric_entry(i, function(args=1)) for i in range(12)]}
         result = static_extract.proto_shape_diagnostics(table, sample_limit=3)
-        self.assertIn("samples=0:arity-1, 1:arity-1, 2:arity-1", result)
-        self.assertIn("arity-1:12", result)
+        self.assertIn("samples=0:outer-body-not-single-return, 1:outer-body-not-single-return, 2:outer-body-not-single-return", result)
+        self.assertIn("outer-arity-1:12", result)
         self.assertEqual(result.count("return-paths="), 1)
 
 

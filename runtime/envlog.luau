@@ -3177,16 +3177,16 @@ E.buffer = (function()
                                         local result = { R.pcall(original, ...) }
                                         if not result[1] then
                                                 local err = result[2]
-                                                -- Keep the failure report deliberately simple: diagnostics must
-                                                -- not be swallowed by a secondary formatting/traceback error.
-                                                R.pcall(R.print, "[buffer-fail] " .. methodName .. " argc=" .. R.tostring(argc)
-                                                        .. " error=" .. R.tostring(err))
+                                                -- Put diagnostics into the propagated error itself. Harness print
+                                                -- may be redirected or swallowed while a VM chunk is failing.
+                                                local detail = "[buffer-fail] " .. methodName .. " argc=" .. R.tostring(argc)
+                                                        .. " error=" .. R.tostring(err)
                                                 for i = 1, argc do
                                                         local okArg, argText = R.pcall(describeArg, argv[i])
-                                                        R.pcall(R.print, "[buffer-arg] " .. R.tostring(i) .. "="
-                                                                .. (okArg and argText or "<unavailable>"))
+                                                        detail = detail .. " [buffer-arg " .. R.tostring(i) .. "="
+                                                                .. (okArg and argText or "<unavailable>") .. "]"
                                                 end
-                                                R.error(err, 0)
+                                                R.error(detail, 0)
                                         end
                                         return R.unpack(result, 2)
                                 end

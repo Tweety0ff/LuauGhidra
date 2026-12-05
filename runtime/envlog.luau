@@ -1010,6 +1010,9 @@ local function runInBlock(block, fn, ...)
         local th = R.type(fn) == "thread" and fn or coroutine.create(fn)
         lastThread = th
         local res = table.pack(coroutine.resume(th, ...))
+        -- Nested task.spawn/task.defer calls can temporarily overwrite lastThread.
+        -- Restore the coroutine owned by this runInBlock before its caller reads it.
+        lastThread = th
         if res[1] and res[2] == ABORT and coroutine.status(th) == "suspended" then res = { false, ABORT, n = 2 } end
         captureDepth -= 1
         popTo(level - 1)

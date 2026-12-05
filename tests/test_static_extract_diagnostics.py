@@ -65,7 +65,7 @@ class ProtoShapeDiagnosticTests(unittest.TestCase):
 
     def test_small_proto_error_reports_candidate_shapes(self):
         source = (ROOT / "core" / "static_extract.py").read_text(encoding="utf-8")
-        self.assertIn('minimum=2048; candidates=', source)
+        self.assertIn('minimum=128; candidates=', source)
         self.assertIn('outer-args-%d/body-%d:middle-args-%d/body-%d:inner-body-%d[%s]:detail[%s]:module-%s:preamble[%s]', source)
         self.assertIn('inner_kinds = "+".join(st.get("type", "?") for st in inner_body)', source)
         self.assertIn('def statement_shape(st):', source)
@@ -73,6 +73,21 @@ class ProtoShapeDiagnosticTests(unittest.TestCase):
         self.assertIn('vm-loop-shape', source)
         self.assertIn('condition_shape += "(" + str(condition.get("value")) + ")"', source)
         self.assertIn('"yes" if is_module(f3) else "no"', source)
+
+    def test_classifies_vm_loop_and_rejects_it_as_script_body(self):
+        vm_loop = function(args=0, body=[
+            {"type": "AstStatLocal"},
+            {"type": "AstStatWhile", "condition": {"type": "AstExprConstantBool", "value": True}},
+        ])
+        script = function(args=0, body=[
+            {"type": "AstStatLocal"},
+            {"type": "AstStatIf"},
+            {"type": "AstStatExpr"},
+        ])
+        self.assertTrue(static_extract.is_vm_loop_proto(vm_loop))
+        self.assertFalse(static_extract.is_script_body(vm_loop))
+        self.assertFalse(static_extract.is_vm_loop_proto(script))
+        self.assertTrue(static_extract.is_script_body(script))
 
     def test_limits_diagnostic_samples(self):
         table = {"items": [numeric_entry(i, function(args=1)) for i in range(12)]}

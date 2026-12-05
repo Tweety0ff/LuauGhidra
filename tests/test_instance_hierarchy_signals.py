@@ -34,6 +34,12 @@ class InstanceHierarchySignalTests(unittest.TestCase):
         self.assertIn('INFO[conn].props.Connected = false', self.source)
         self.assertIn('and not h.fired then', self.source)
 
+    def test_hierarchy_signal_propagates_abort_from_run_in_block(self):
+        signal = self.source[self.source.index('local function fireHierarchySignal(instance, signalName, ...)'):self.source.index('local function fireDescendantSignal', self.source.index('local function fireHierarchySignal(instance, signalName, ...)'))]
+        self.assertIn('local ok, result = R.pcall(runInBlock', signal)
+        self.assertIn('result[1] == false and result[2]', signal)
+        self.assertIn('if handlerError == ABORT then R.error(ABORT, 0) end', signal)
+
     def test_hierarchy_handlers_are_not_replayed_at_final_flush(self):
         run_handlers = self.source[self.source.index('local function runHandlers()'):self.source.index('local function runDeferred()', self.source.index('local function runHandlers()'))]
         self.assertIn('h.signalName == "AncestryChanged"', run_handlers)

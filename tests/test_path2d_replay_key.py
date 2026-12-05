@@ -9,7 +9,7 @@ class Path2DReplayKeyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.source = ENVLOG.read_text(encoding="utf-8")
-        start = cls.source.index("local function p2dKey(name, args, self, sinfo)")
+        start = cls.source.index("R.p2dKey = function(name, args, self, sinfo)")
         end = cls.source.index("\nlocal function p2dEncode", start)
         cls.key_builder = cls.source[start:end]
 
@@ -37,7 +37,7 @@ class Path2DReplayKeyTests(unittest.TestCase):
 
     def test_replay_lookup_is_guarded_by_a_complete_key(self):
         self.assertIn(
-            "local replayKey = p2dKey(name, args, self, sinfo)",
+            "local replayKey = R.p2dKey(name, args, self, sinfo)",
             self.source,
         )
         self.assertIn("local rec = replayKey and __P2D and __P2D[replayKey]", self.source)

@@ -1041,7 +1041,8 @@ local function queueThread(entry)
         if current and (current.state == "queued" or current.state == "running") then
                 return false
         end
-        if coroutine.status(th) ~= "suspended" then return false end
+        local threadStatus = coroutine.status(th)
+        if threadStatus ~= "suspended" and threadStatus ~= "running" then return false end
         scheduleSequence += 1
         entry.sequence = scheduleSequence
         entry.state = "queued"

@@ -1421,7 +1421,6 @@ local function fireHierarchySignal(instance, signalName, ...)
                                 h.fired = true
                                 if conn and INFO[conn] then INFO[conn].props.Connected = false end
                         end
-                        popTo(1)
                         local ok, err = R.pcall(runInBlock, h.rec.block, h.fn,
                                 R.unpack(eventArgs, 1, eventArgs.n))
                         if not ok and err == ABORT then R.error(err, 0) end

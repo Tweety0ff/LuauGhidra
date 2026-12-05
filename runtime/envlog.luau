@@ -1035,11 +1035,19 @@ local DEFERRED = {}
 local SCHEDULED = R.setmetatable({}, { __mode = "k" })
 local scheduleSequence = 0
 local function queueThread(entry)
+        local th = entry.thread
+        if R.type(th) ~= "thread" then return false end
+        local current = SCHEDULED[th]
+        if current and (current.state == "queued" or current.state == "running") then
+                return false
+        end
+        if coroutine.status(th) ~= "suspended" then return false end
         scheduleSequence += 1
         entry.sequence = scheduleSequence
         entry.state = "queued"
-        SCHEDULED[entry.thread] = entry
+        SCHEDULED[th] = entry
         R.insert(DEFERRED, entry)
+        return true
 end
 -- event handlers: recorded after the main script, never while it runs (Luraph
 -- connects tamper responses to signals that must not fire, e.g.
@@ -1128,8 +1136,10 @@ local function runHandlers()
 end
 
 local function runDeferred()
+        if DEFERRED.running then return end
         DEFERRED.running = true
-        while #DEFERRED > 0 do
+        local aborted = false
+        while #DEFERRED > 0 and not aborted do
                 table.sort(DEFERRED, function(a, b)
                         if a.due == b.due then return (a.sequence or 0) < (b.sequence or 0) end
                         return a.due < b.due
@@ -1137,16 +1147,28 @@ local function runDeferred()
                 local d = R.remove(DEFERRED, 1)
                 if d.state == "cancelled" or coroutine.status(d.thread) ~= "suspended" then
                         d.state = "cancelled"
-                        SCHEDULED[d.thread] = nil
-                        R.insert(d.rec.block.lines, { text = "-- [envlog] cancelled before it ran" })
+                        if SCHEDULED[d.thread] == d then SCHEDULED[d.thread] = nil end
+                        if d.rec and d.rec.block then
+                                R.insert(d.rec.block.lines, { text = "-- [envlog] cancelled before it ran" })
+                        end
                 else
                         d.state = "running"
                         local ok, err = R.pcall(runInBlock, d.rec.block, d.thread, R.unpack(d.args, 1, d.n))
-                        d.state = "completed"
-                        SCHEDULED[d.thread] = nil
-                        if not ok and err == ABORT then return end
+                        if not ok then
+                                d.state = "failed"
+                                d.error = err
+                        elseif coroutine.status(d.thread) == "dead" then
+                                d.state = "completed"
+                        else
+                                -- A resumed coroutine may yield again. This offline scheduler
+                                -- does not advance wall-clock time; retain it as pending work.
+                                d.state = "suspended"
+                        end
+                        if SCHEDULED[d.thread] == d then SCHEDULED[d.thread] = nil end
+                        if not ok and err == ABORT then aborted = true end
                 end
         end
+        DEFERRED.running = false
 end
 
 ---------------------------------------------------------------------------

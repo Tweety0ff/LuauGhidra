@@ -15,6 +15,7 @@
 ]]
 
 local CFG = __CONFIG or {}
+local apiUnknownMembers = {}
 local MAX_STMTS = CFG.max_stmts or 250000
 local MAX_BLOCK = CFG.max_block or 25000
 local MAX_WAITS = CFG.max_waits or 50
@@ -5995,7 +5996,6 @@ CFUNCS[E.debug.info] = true
 -- anything else resolves to a named proxy so executor APIs etc. show up
 local unknownGlobals = {}
 local unknownGlobalSites = {}
-local apiUnknownMembers = {}
 -- globals the script itself assigned (any value). A key that was written and
 -- later nil'd must read back as nil (real Luau state), NOT as a proxy: Luarmor
 ---style anti-dump consumes a handoff global (`_bsdata0 = nil`) before an inner

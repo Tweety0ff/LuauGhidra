@@ -51,7 +51,7 @@ class RuntimeDiagnosticsTests(unittest.TestCase):
         self.assertIn('if CFG.debug_pcall then', SOURCE)
         self.assertIn('local methodName, original = name, fn', SOURCE)
         self.assertIn('"[buffer-fail] "', SOURCE)
-        self.assertIn('"buffer access out of bounds"', SOURCE)
+        self.assertIn('.. " error=" .. R.tostring(err)', SOURCE)
         self.assertIn('R.error(detail, 0)', SOURCE)
         self.assertIn('if methodName == "readstring" then', SOURCE)
         self.assertIn('"[buffer-callers="', SOURCE)

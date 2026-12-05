@@ -33,10 +33,21 @@ class SchedulerAndInstanceModelTests(unittest.TestCase):
 
     def test_queue_rejects_duplicate_and_dead_threads(self):
         queue = self.source[self.source.index('local function queueThread(entry)'):self.source.index('-- event handlers:', self.source.index('local function queueThread(entry)'))]
-        self.assertIn('current.state == "queued" or current.state == "running"', queue)
+        self.assertIn('current.state == "queued"', queue)
+        self.assertNotIn('current.state == "queued" or current.state == "running"', queue)
         self.assertIn('threadStatus ~= "suspended" and threadStatus ~= "running"', queue)
         self.assertIn('return false', queue)
         self.assertIn('return true', queue)
+
+
+    def test_running_scheduled_thread_can_queue_its_next_wait(self):
+        queue = self.source[self.source.index('local function queueThread(entry)'):self.source.index('-- event handlers:', self.source.index('local function queueThread(entry)'))]
+        self.assertIn('current.state == "queued"', queue)
+        self.assertIn('threadStatus ~= "suspended" and threadStatus ~= "running"', queue)
+        wait = self.source[self.source.index('local function doWait(label, t)'):self.source.index('-- Errors are raised exactly like luaL_typeerror', self.source.index('local function doWait(label, t)'))]
+        self.assertIn('if th and th ~= DEFERRED.runner and coroutine.isyieldable() then', wait)
+        self.assertIn('queueThread({ rec = { params = {}, block = curBlock() }, thread = th', wait)
+        self.assertIn('return coroutine.yield(ret1, ret2)', wait)
 
     def test_deferred_runner_restores_running_flag_after_abort(self):
         runner = self.source[self.source.index('local function runDeferred()'):self.source.index('open-ended blocks', self.source.index('local function runDeferred()'))]

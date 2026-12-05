@@ -39,6 +39,13 @@ class RuntimeDiagnosticsTests(unittest.TestCase):
                      "ServerStorage", "ServerScriptService", "HttpService", "TweenService"):
             self.assertIn('"' + name + '"', SOURCE)
 
+    def test_tamper_guard_uses_signed_and_unsigned_integer_ranges(self):
+        self.assertIn('(nm == "writei8" and (v > 127 or v < -128))', SOURCE)
+        self.assertIn('(nm == "writeu8" and (v > 255 or v < 0))', SOURCE)
+        self.assertIn('(nm == "writei16" and (v > 32767 or v < -32768))', SOURCE)
+        self.assertIn('(nm == "writeu16" and (v > 65535 or v < 0))', SOURCE)
+        self.assertIn('if R.type(v) == "number"\n', SOURCE)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -3161,6 +3161,7 @@ E.buffer = (function()
         if CFG.debug_pcall then
                 local bufferTrace = {}
                 local bufferIds = {}
+                local bufferHistoryById = {}
                 local nextBufferId = 0
                 local function describeArg(v)
                         local t = R.type(v)
@@ -3185,14 +3186,27 @@ E.buffer = (function()
                                         local argc = select("#", ...)
                                         local argv = { ... }
                                         local call = methodName .. "("
+                                        local primaryBufferId = nil
                                         for i = 1, argc do
                                                 local okArg, argText = R.pcall(describeArg, argv[i])
+                                                if i == 1 and R.type(argv[i]) == "buffer" then
+                                                        primaryBufferId = R.rawget(bufferIds, argv[i])
+                                                end
                                                 if i > 1 then call = call .. "," end
                                                 call = call .. (okArg and argText or "?")
                                         end
                                         call = call .. ")"
                                         R.insert(bufferTrace, call)
                                         if #bufferTrace > 24 then R.remove(bufferTrace, 1) end
+                                        if primaryBufferId then
+                                                local sameBuffer = R.rawget(bufferHistoryById, primaryBufferId)
+                                                if not sameBuffer then
+                                                        sameBuffer = {}
+                                                        R.rawset(bufferHistoryById, primaryBufferId, sameBuffer)
+                                                end
+                                                R.insert(sameBuffer, call)
+                                                if #sameBuffer > 128 then R.remove(sameBuffer, 1) end
+                                        end
                                         local callerStack = ""
                                         if methodName == "readstring" then
                                                 -- Capture the VM call chain before pcall unwinds it.
@@ -3254,6 +3268,13 @@ E.buffer = (function()
                                                                 .. (okArg and argText or "<unavailable>") .. "]"
                                                 end
                                                 detail = detail .. " [buffer-history=" .. R.concat(bufferTrace, " <- ") .. "]"
+                                                local failedBufferId = R.rawget(bufferIds, argv[1])
+                                                local sameBuffer = failedBufferId and R.rawget(bufferHistoryById, failedBufferId)
+                                                if sameBuffer then
+                                                        detail = detail .. " [same-buffer-history id=" .. R.tostring(failedBufferId)
+                                                                .. " count=" .. R.tostring(#sameBuffer) .. ": "
+                                                                .. R.concat(sameBuffer, " <- ") .. "]"
+                                                end
                                                 if callerStack ~= "" then detail = detail .. " [buffer-callers=" .. callerStack .. "]" end
                                                 R.error(detail, 0)
                                         end

@@ -3199,9 +3199,18 @@ E.buffer = (function()
                                         local callerName = nil
                                         if methodName == "readu32" or methodName == "readu8"
                                                 or methodName == "readstring" then
-                                                local _, _, name = debug.info(2, "sln")
+                                                local callerSrc, callerLine, name = debug.info(2, "sln")
                                                 callerName = name
-                                                if callerName then call = call .. " @" .. R.tostring(callerName) end
+                                                local callerFn = debug.info(2, "f")
+                                                local callerArgs, callerVararg = nil, nil
+                                                if callerFn then callerArgs, callerVararg = debug.info(callerFn, "a") end
+                                                if callerName then
+                                                        call = call .. " @" .. R.tostring(callerName)
+                                                end
+                                                if callerArgs ~= nil then
+                                                        call = call .. "[args=" .. R.tostring(callerArgs)
+                                                                .. ",vararg=" .. R.tostring(callerVararg) .. "]"
+                                                end
                                         end
                                         R.insert(bufferTrace, call)
                                         if #bufferTrace > 24 then R.remove(bufferTrace, 1) end

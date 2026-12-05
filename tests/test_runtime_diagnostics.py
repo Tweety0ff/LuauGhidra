@@ -59,7 +59,7 @@ class RuntimeDiagnosticsTests(unittest.TestCase):
         require_fragment('local bufferHistoryById = {}')
         require_fragment('local sameBufferIndex = nil')
         require_fragment('sameBufferIndex = #sameBuffer')
-        require_fragment('if #sameBuffer > 128 then')
+        require_fragment('if #sameBuffer > 256 then')
         require_fragment('sameBufferIndex -= 1')
         require_fragment('local resultText = nil')
         require_fragment('sameBuffer[sameBufferIndex] = call .. " => " .. resultText')

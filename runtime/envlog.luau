@@ -1031,6 +1031,16 @@ end
 -- Runs `fn` with fresh parameter proxies and returns a token standing for
 -- `function(params) <recorded body> end`.
 local DEFERRED = {}
+-- Track queued coroutines explicitly so cancellation is deterministic.
+local SCHEDULED = R.setmetatable({}, { __mode = "k" })
+local scheduleSequence = 0
+local function queueThread(entry)
+        scheduleSequence += 1
+        entry.sequence = scheduleSequence
+        entry.state = "queued"
+        SCHEDULED[entry.thread] = entry
+        R.insert(DEFERRED, entry)
+end
 -- event handlers: recorded after the main script, never while it runs (Luraph
 -- connects tamper responses to signals that must not fire, e.g.
 -- game.DescendantRemoving; running those early looks like tampering)
@@ -1070,7 +1080,7 @@ function captureFunction(fn, names, args, defer)
                 -- main script, and only if nothing cancelled it in the meantime
                 local th = coroutine.create(fn)
                 lastThread = th
-                R.insert(DEFERRED, { rec = rec, thread = th, args = callArgs, n = args and args.n or #callArgs, due = defer })
+                queueThread({ rec = rec, thread = th, args = callArgs, n = args and args.n or #callArgs, due = defer })
                 return "\3" .. fid .. "\4"
         end
         local tryAlt = CFG._cbtry and not args
@@ -1111,13 +1121,21 @@ end
 local function runDeferred()
         DEFERRED.running = true
         while #DEFERRED > 0 do
-                table.sort(DEFERRED, function(a, b) return a.due < b.due end)
+                table.sort(DEFERRED, function(a, b)
+                        if a.due == b.due then return (a.sequence or 0) < (b.sequence or 0) end
+                        return a.due < b.due
+                end)
                 local d = R.remove(DEFERRED, 1)
-                if coroutine.status(d.thread) == "suspended" then
-                        local ok, err = R.pcall(runInBlock, d.rec.block, d.thread, R.unpack(d.args, 1, d.n))
-                        if not ok and err == ABORT then return end
-                else
+                if d.state == "cancelled" or coroutine.status(d.thread) ~= "suspended" then
+                        d.state = "cancelled"
+                        SCHEDULED[d.thread] = nil
                         R.insert(d.rec.block.lines, { text = "-- [envlog] cancelled before it ran" })
+                else
+                        d.state = "running"
+                        local ok, err = R.pcall(runInBlock, d.rec.block, d.thread, R.unpack(d.args, 1, d.n))
+                        d.state = "completed"
+                        SCHEDULED[d.thread] = nil
+                        if not ok and err == ABORT then return end
                 end
         end
 end
@@ -1368,16 +1386,41 @@ local function kidsOf(p)
         info.kids = info.kids or {}
         return info.kids
 end
+local function isInParentChain(child, ancestor)
+        local seen = {}
+        local current = INFO[child] and INFO[child].props.Parent
+        while isP(current) and not seen[current] do
+                if current == ancestor then return true end
+                seen[current] = true
+                current = INFO[current] and INFO[current].props.Parent
+        end
+        return false
+end
 local function setParent(child, parent)
         local ci = INFO[child]
+        if not ci then return end
+        if ci.destroyed then
+                R.error(R.fmt("The Parent property of %s is locked, current parent: NULL, new parent %s",
+                        instName(child), isP(parent) and instName(parent) or "NULL"), 0)
+        end
+        if parent ~= nil and not isP(parent) then return end
+        if parent == child or (isP(parent) and isInParentChain(parent, child)) then
+                R.error("attempt to set an Instance as its own ancestor", 0)
+        end
         local old = ci.props.Parent
+        if old == parent then return end
         if isP(old) then
                 local list = kidsOf(old)
                 for i = #list, 1, -1 do
                         if list[i] == child then R.remove(list, i) end
                 end
         end
-        if isP(parent) then R.insert(kidsOf(parent), child) end
+        if isP(parent) then
+                local list = kidsOf(parent)
+                local exists = false
+                for _, item in list do if item == child then exists = true; break end end
+                if not exists then R.insert(list, child) end
+        end
         ci.props.Parent = parent
         local rc = REALV[child]
         if rc ~= nil and R.typeof(rc) == "Instance" then
@@ -1406,11 +1449,14 @@ local function descendants(p, out)
 end
 local function destroyInst(p)
         local info = INFO[p]
-        if info.destroyed then return end
-        for _, c in table.clone(kidsOf(p)) do destroyInst(c) end
+        if not info or info.destroyed then return end
         if isP(info.props.Parent) then setParent(p, nil) end
-        info.props.Parent = nil
         info.destroyed = true
+        local children = table.clone(kidsOf(p))
+        for _, c in children do destroyInst(c) end
+        local list = kidsOf(p)
+        for i = #list, 1, -1 do list[i] = nil end
+        info.props.Parent = nil
         local r = REALV[p]
         if r ~= nil and R.typeof(r) == "Instance" then R.pcall(r.Destroy, r) end
 end
@@ -1858,10 +1904,10 @@ local function onCall(p, ...)
         if sinfo and (sinfo.created or sinfo.kids) then
                 if name == "GetChildren" then
                         emit({ text = calleeText .. "()" })
-                        return table.clone(kidsOf(self))
+                        return sinfo.destroyed and {} or table.clone(kidsOf(self))
                 elseif name == "GetDescendants" then
                         emit({ text = calleeText .. "()" })
-                        return descendants(self, {})
+                        return sinfo.destroyed and {} or descendants(self, {})
                 elseif (name == "FindFirstChild" or name == "WaitForChild") and R.type(a1) == "string" then
                         local found = findKid(self, a1, name == "FindFirstChild" and args[2] == true)
                         if found or sinfo.created then
@@ -1881,7 +1927,11 @@ local function onCall(p, ...)
                                 or (a1 == "BasePart" and (sinfo.className == "Part" or sinfo.className == "MeshPart"))
                 end
         end
-        if name == "IsA" or name == "IsDescendantOf" or name == "IsAncestorOf" then
+        if name == "IsDescendantOf" and isMethod and isP(a1) then
+                return isInParentChain(self, a1)
+        elseif name == "IsAncestorOf" and isMethod and isP(a1) then
+                return isInParentChain(a1, self)
+        elseif name == "IsA" then
                 return true
         end
         if R.type(name) == "string" and R.szMultiRet[name] then
@@ -3147,7 +3197,7 @@ local function doWait(label, t)
                 if captureDepth > 0 then
                         emit({ text = label .. "(" .. (t ~= nil and fmt(t) or "") .. ")" })
                         onWait()
-                        R.insert(DEFERRED, { rec = { params = {}, block = curBlock() }, thread = th,
+                        queueThread({ rec = { params = {}, block = curBlock() }, thread = th,
                                 args = { ret1, ret2, n = 2 }, n = 2, due = 0.25 })
                 end
                 return coroutine.yield(ret1, ret2)
@@ -3187,7 +3237,7 @@ local function scheduleLater(label, delayArg, due, fn, ...)
                 -- resuming an existing thread later: record it and resume it at the end
                 local th = fn
                 local args = table.pack(...)
-                R.insert(DEFERRED, { rec = { params = {}, block = { lines = {}, waits = {} } }, thread = th,
+                queueThread({ rec = { params = {}, block = { lines = {}, waits = {} } }, thread = th,
                         args = args, n = args.n, due = due })
                 emit({ text = label .. "(" .. (delayArg and (fmt(delayArg) .. ", ") or "") .. fmt(th) .. ")" })
                 return th
@@ -3231,6 +3281,11 @@ E.task = {
                         argError(1, "cancel", "thread", ...)
                 end
                 emit({ text = "task.cancel(" .. fmt(th) .. ")" })
+                local scheduled = SCHEDULED[th]
+                if scheduled and scheduled.state == "queued" then
+                        scheduled.state = "cancelled"
+                        scheduled.cancelled = true
+                end
                 if coroutine.status(th) == "suspended" then coroutine.close(th) end
         end,
         synchronize = function() end,

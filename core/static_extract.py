@@ -369,13 +369,23 @@ def extract(src):
                     block = st.get("body") or {}
                     body = block.get("body") or []
                     body_kinds = "+".join(x.get("type", "?") for x in body) or "empty"
-                    return "While(cond=" + condition.get("type", "?") + ",body=" + body_kinds + ")"
+                    condition_shape = condition.get("type", "?")
+                    if condition_shape == "AstExprConstantBool":
+                        condition_shape += "(" + str(condition.get("value")) + ")"
+                    return "While(cond=" + condition_shape + ",body=" + body_kinds + ")"
                 return kind
 
             inner_detail = "+".join(statement_shape(st) for st in inner_body) or "empty"
+            inner_loop = (
+                len(inner_body) == 2
+                and inner_body[0].get("type") == "AstStatLocal"
+                and inner_body[1].get("type") == "AstStatWhile"
+                and (inner_body[1].get("condition") or {}).get("type") == "AstExprConstantBool"
+            )
+            candidate_kind = "vm-loop-shape" if inner_loop else "body-shape"
             candidates.append(
-                "%s:size-%d:outer-args-%d/body-%d:middle-args-%d/body-%d:inner-body-%d[%s]:detail[%s]:module-%s:preamble[%s]"
-                % (p["key"], p["size"], len(f1["args"]), len(f1["body"]["body"]),
+                "%s:%s:size-%d:outer-args-%d/body-%d:middle-args-%d/body-%d:inner-body-%d[%s]:detail[%s]:module-%s:preamble[%s]"
+                % (p["key"], candidate_kind, p["size"], len(f1["args"]), len(f1["body"]["body"]),
                    len(f2["args"]), len(middle_body), len(inner_body), inner_kinds, inner_detail,
                    "yes" if is_module(f3) else "no", middle_kinds)
             )

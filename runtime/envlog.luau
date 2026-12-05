@@ -2581,15 +2581,14 @@ local SIGNAL_MEMBERS = {
 }
 PMT.__index = function(p, k)
         local info = INFO[p]
-        if k == "CreatorType" then return CFG.__superz_creator_type or "User" end
-        if k == "GameId" then return CFG.__superz_game_id or 0 end
-        if k == "PlaceId" then return CFG.__superz_place_id or 0 end
-        if k == "CreatorId" then return CFG.__superz_creator_id or 0 end
-        -- JobId: a per-server GUID (36 chars). Some v15.1 anti-tampers read it and
-        -- bail if it is not a real-format string (the sandbox otherwise handed a
-        -- proxy). A fixed valid GUID satisfies the format/presence check; it can't
-        -- be a decryption key (per-session, payload is static). --cfg-json overrides.
-        if k == "JobId" then return CFG.__superz_job_id or "f6eb295d-52c9-40a2-8215-47bfddf15841" end
+        if p == GAMEP or info.className == "DataModel" then
+                if k == "CreatorType" then return CFG.__superz_creator_type or "User" end
+                if k == "GameId" then return CFG.__superz_game_id or 0 end
+                if k == "PlaceId" then return CFG.__superz_place_id or 0 end
+                if k == "CreatorId" then return CFG.__superz_creator_id or 0 end
+                -- JobId is a DataModel property, not a universal Instance member.
+                if k == "JobId" then return CFG.__superz_job_id or "f6eb295d-52c9-40a2-8215-47bfddf15841" end
+        end
         if CFG.trace or CFG.ptrace then R.print("[index]", info.name or info.hint, k) end
         if k == "Parent" and (info.nilParent or info.created) then return info.props.Parent end
         -- unknown objects: a Parent chain ends at workspace -> game -> nil after a

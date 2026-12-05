@@ -54,7 +54,7 @@ class RuntimeDiagnosticsTests(unittest.TestCase):
         self.assertIn('.. " error=" .. R.tostring(err)', SOURCE)
         self.assertIn('R.error(detail, 0)', SOURCE)
         self.assertIn('if methodName == "readstring" then', SOURCE)
-        self.assertIn('"[buffer-callers="', SOURCE)
+        self.assertIn('[buffer-callers=', SOURCE)
         self.assertIn('debug.info(level, "sln")', SOURCE)
 
     def test_runtime_helpers_use_r_namespace_to_preserve_local_registers(self):

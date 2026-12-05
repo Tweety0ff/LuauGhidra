@@ -3205,6 +3205,7 @@ E.buffer = (function()
                                         end
                                         R.insert(bufferTrace, call)
                                         if #bufferTrace > 24 then R.remove(bufferTrace, 1) end
+                                        local sameBufferIndex = nil
                                         if primaryBufferId then
                                                 local sameBuffer = R.rawget(bufferHistoryById, primaryBufferId)
                                                 if not sameBuffer then
@@ -3212,7 +3213,7 @@ E.buffer = (function()
                                                         R.rawset(bufferHistoryById, primaryBufferId, sameBuffer)
                                                 end
                                                 R.insert(sameBuffer, call)
-                                                local sameBufferIndex = #sameBuffer
+                                                sameBufferIndex = #sameBuffer
                                                 if #sameBuffer > 128 then
                                                         R.remove(sameBuffer, 1)
                                                         sameBufferIndex -= 1

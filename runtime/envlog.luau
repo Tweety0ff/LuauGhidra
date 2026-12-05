@@ -1038,7 +1038,10 @@ local function queueThread(entry)
         local th = entry.thread
         if R.type(th) ~= "thread" then return false end
         local current = SCHEDULED[th]
-        if current and (current.state == "queued" or current.state == "running") then
+        -- A running scheduled coroutine may call task.wait and enqueue its next
+        -- continuation. Keep rejecting duplicate queued entries, but let that
+        -- continuation replace the currently-running entry in SCHEDULED.
+        if current and current.state == "queued" then
                 return false
         end
         local threadStatus = coroutine.status(th)
@@ -3291,7 +3294,7 @@ local function doWait(label, t)
         local ret1 = (R.type(t) == "number" and t) or 0.03
         local ret2 = CFG.time_pin and ((CFG.time_pin or 0) + (CFG.clock_pin or 0.125)) or R.clock()
         local th = coroutine.running()
-        if not DEFERRED.running and th and th ~= DEFERRED.runner and coroutine.isyieldable() then
+        if th and th ~= DEFERRED.runner and coroutine.isyieldable() then
                 if captureDepth > 0 then
                         emit({ text = label .. "(" .. (t ~= nil and fmt(t) or "") .. ")" })
                         onWait()

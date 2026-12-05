@@ -6,6 +6,34 @@ const vmmap = require('./vmmap');
 const harness = require('./harness');
 const trace = require('./traceout');
 const tidy = require('./tidy');
+const { spawnSync } = require('child_process');
+const { getPythonBin } = require('./pyenv');
+
+// Static stage: the second chunk holds the script as (minified) Luau source.
+// core/static_extract.py cuts it out with luau-ast and resolves the VM helper
+// calls. Much faster and more complete than lifting. Returns the output path or null.
+function staticExtract(job, rawChunks, tried) {
+  const keys = Object.keys(rawChunks).filter(k => !tried.has(k))
+    .sort((a, b) => rawChunks[b].length - rawChunks[a].length);
+  for (const k of keys) {
+    tried.add(k);
+    const cin = job.path(`.static_chunk_${k}.luau`);
+    const out = job.path('.static.luau');
+    try {
+      fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
+      fs.writeFileSync(cin, rawChunks[k], 'latin1');
+      const r = spawnSync(getPythonBin(), [path.join(__dirname, '..', 'core', 'static_extract.py'), cin, out],
+        { encoding: 'utf8', timeout: 300000, maxBuffer: 64 * 1024 * 1024 });
+      if (r.stderr) process.stderr.write(r.stderr);
+      if (r.status === 0 && fs.existsSync(out)) return out;
+    } catch (e) {
+      process.stderr.write(`[!] static extraction failed: ${e.message}\n`);
+    } finally {
+      try { fs.unlinkSync(cin); } catch {}
+    }
+  }
+  return null;
+}
 
 const SPIN_CHECKS = parseInt(process.env.DEOB_SPIN_CHECKS || '64', 10);
 
@@ -47,6 +75,7 @@ async function run(job) {
   let body = null;
   let trapped = null;
   let cfg = null;
+  const triedStatic = new Set();
 
   for (let attempt = 1; attempt <= args.maxRuns; attempt++) {
     cfg = {
@@ -82,6 +111,14 @@ async function run(job) {
         chunks[key] = patchChunk(src, job.outdir, key);
         if (spin) chunks[key] = vmmap.patchSpin(chunks[key]);
         added++;
+      }
+    }
+    if (added > 0 && !args.noStatic) {
+      const st = staticExtract(job, rawChunks, triedStatic);
+      if (st) {
+        process.stderr.write('[+] static extraction: script recovered from the second chunk\n');
+        runner.finish();
+        return st;
       }
     }
     if (added > 0) {

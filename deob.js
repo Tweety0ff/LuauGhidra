@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const detectModule = require('./src/detect');
 const driver = require('./src/driver');
+const readable = require('./src/readable');
 
 const SUPPORTED_EXTENSIONS = ['.lua', '.luau'];
 
@@ -17,6 +18,7 @@ function parseArgs(argv) {
     noDevirt: false,
     noHooks: false,
     noFold: false,
+    noStatic: false,
     debug: false,
     strings: false,
     keepHarness: false,
@@ -36,6 +38,7 @@ function parseArgs(argv) {
     else if (a === '--no-devirt') { args.noDevirt = true; }
     else if (a === '--no-hooks') { args.noHooks = true; }
     else if (a === '--no-fold') { args.noFold = true; }
+    else if (a === '--no-static') { args.noStatic = true; }
     else if (a === '--debug') { args.debug = true; }
     else if (a === '--strings') { args.strings = true; }
     else if (a === '--keep-harness') { args.keepHarness = true; }
@@ -211,6 +214,13 @@ async function processFile(absInput, args) {
     if (final && result && fs.existsSync(result)) {
       let content = fs.readFileSync(result, 'utf8');
       content = content.replace(/^(\s*--(?:[ \t]*(?:Deobfuscated by|Detected obfuscation|Local names are inferred|source:|NOTE: reconstructed|during the trace)[^\n]*\n?|\s*\n))+/, '');
+      // Final readability pass: semantic upvalue names, L_* cleanup and dead VM-noise removal.
+      try {
+        content = readable.makeReadable(content);
+        process.stderr.write('[*] readable pass applied\\n');
+      } catch (e) {
+        process.stderr.write(`[!] readable pass failed: ${e.message}; keeping lifted output\\n`);
+      }
       fs.writeFileSync(final, content, 'utf8');
       process.stderr.write(`[+] result: ${final}\n`);
       return final;

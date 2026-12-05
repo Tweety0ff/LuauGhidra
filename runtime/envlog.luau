@@ -3224,6 +3224,19 @@ E.buffer = (function()
                                                                         .. " length=" .. R.tostring(argv[3])
                                                                         .. " available=" .. R.tostring(bufferLen - argv[2])
                                                                         .. " bufferLen=" .. R.tostring(bufferLen) .. "]"
+                                                                -- Capture a small byte window around the failed read start.
+                                                                -- This is runtime buffer data, not the protected input source.
+                                                                local windowStart = argv[2] - 8
+                                                                if windowStart < 0 then windowStart = 0 end
+                                                                local windowEnd = argv[2] + 8
+                                                                if windowEnd > bufferLen then windowEnd = bufferLen end
+                                                                local window = {}
+                                                                for pos = windowStart, windowEnd - 1 do
+                                                                        local okByte, byte = R.pcall(buffer.readu8, argv[1], pos)
+                                                                        R.insert(window, okByte and R.tostring(byte) or "?")
+                                                                end
+                                                                detail = detail .. " [buffer-window start=" .. R.tostring(windowStart)
+                                                                        .. " decimal=" .. R.concat(window, ",") .. "]"
                                                         end
                                                 end
                                                 for i = 1, argc do

@@ -62,6 +62,9 @@ class RuntimeDiagnosticsTests(unittest.TestCase):
         require_fragment('if methodName == "readstring" then')
         require_fragment('[buffer-callers=')
         require_fragment('debug.info(level, "sln")')
+        require_fragment('" [buffer-range offset="')
+        require_fragment('" available="')
+        require_fragment('" bufferLen="')
 
     def test_runtime_helpers_use_r_namespace_to_preserve_local_registers(self):
         for name in (

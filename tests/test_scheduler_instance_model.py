@@ -11,7 +11,7 @@ class SchedulerAndInstanceModelTests(unittest.TestCase):
         cls.source = ENVLOG.read_text(encoding="utf-8")
 
     def test_scheduled_threads_have_explicit_state(self):
-        self.assertIn('local SCHEDULED = R.setmetatable({}, { __mode = "k" })', self.source)
+        self.assertIn('R.SCHEDULED = R.setmetatable({}, { __mode = "k" })', self.source)
         self.assertIn('entry.state = "queued"', self.source)
         self.assertIn('d.state = "running"', self.source)
         self.assertIn('d.state = "completed"', self.source)
@@ -20,9 +20,9 @@ class SchedulerAndInstanceModelTests(unittest.TestCase):
         self.assertIn('if a.due == b.due then return (a.sequence or 0) < (b.sequence or 0) end', self.source)
 
     def test_all_deferred_coroutines_use_queue_helper(self):
-        self.assertIn('queueThread({ rec = rec, thread = th', self.source)
-        self.assertIn('queueThread({ rec = { params = {}, block = curBlock() }', self.source)
-        self.assertIn('queueThread({ rec = { params = {}, block = { lines = {}, waits = {} } }', self.source)
+        self.assertIn('R.queueThread({ rec = rec, thread = th', self.source)
+        self.assertIn('R.queueThread({ rec = { params = {}, block = curBlock() }', self.source)
+        self.assertIn('R.queueThread({ rec = { params = {}, block = { lines = {}, waits = {} } }', self.source)
 
 
 
@@ -42,13 +42,13 @@ class SchedulerAndInstanceModelTests(unittest.TestCase):
 
     def test_cancel_marks_pending_thread_before_close(self):
         cancel = self.source[self.source.index('cancel = function(...)'):self.source.index('synchronize = function()', self.source.index('cancel = function(...)'))]
-        self.assertIn('SCHEDULED[th]', cancel)
+        self.assertIn('R.SCHEDULED[th]', cancel)
         self.assertIn('scheduled.state = "cancelled"', cancel)
         self.assertIn('coroutine.close(th)', cancel)
 
 
     def test_queue_rejects_duplicate_and_dead_threads(self):
-        queue = self.source[self.source.index('local function queueThread(entry)'):self.source.index('-- event handlers:', self.source.index('local function queueThread(entry)'))]
+        queue = self.source[self.source.index('R.queueThread = function(entry)'):self.source.index('-- event handlers:', self.source.index('R.queueThread = function(entry)'))]
         self.assertIn('current.state == "queued"', queue)
         self.assertNotIn('current.state == "queued" or current.state == "running"', queue)
         self.assertIn('threadStatus ~= "suspended" and threadStatus ~= "running"', queue)
@@ -57,12 +57,12 @@ class SchedulerAndInstanceModelTests(unittest.TestCase):
 
 
     def test_running_scheduled_thread_can_queue_its_next_wait(self):
-        queue = self.source[self.source.index('local function queueThread(entry)'):self.source.index('-- event handlers:', self.source.index('local function queueThread(entry)'))]
+        queue = self.source[self.source.index('R.queueThread = function(entry)'):self.source.index('-- event handlers:', self.source.index('R.queueThread = function(entry)'))]
         self.assertIn('current.state == "queued"', queue)
         self.assertIn('threadStatus ~= "suspended" and threadStatus ~= "running"', queue)
         wait = self.source[self.source.index('local function doWait(label, t)'):self.source.index('-- Errors are raised exactly like luaL_typeerror', self.source.index('local function doWait(label, t)'))]
         self.assertIn('if th and th ~= DEFERRED.runner and coroutine.isyieldable() then', wait)
-        self.assertIn('queueThread({ rec = { params = {}, block = curBlock() }, thread = th', wait)
+        self.assertIn('R.queueThread({ rec = { params = {}, block = curBlock() }, thread = th', wait)
         self.assertIn('return coroutine.yield(ret1, ret2)', wait)
 
 
@@ -97,10 +97,10 @@ class SchedulerAndInstanceModelTests(unittest.TestCase):
         self.assertIn('d.state = "failed"', runner)
         self.assertIn('d.state = "completed"', runner)
         self.assertIn('d.state = "suspended"', runner)
-        self.assertIn('if SCHEDULED[d.thread] == d then SCHEDULED[d.thread] = nil end', runner)
+        self.assertIn('if R.SCHEDULED[d.thread] == d then R.SCHEDULED[d.thread] = nil end', runner)
 
     def test_parent_changes_prevent_cycles_and_duplicate_children(self):
-        self.assertIn('local function isInParentChain(child, ancestor)', self.source)
+        self.assertIn('R.isInParentChain = function(child, ancestor)', self.source)
         self.assertIn('attempt to set an Instance as its own ancestor', self.source)
         self.assertIn('if not exists then R.insert(list, child) end', self.source)
         self.assertIn('if old == parent then return end', self.source)
@@ -116,8 +116,8 @@ class SchedulerAndInstanceModelTests(unittest.TestCase):
         self.assertIn('attempt to parent an Instance to a destroyed Instance', self.source)
 
     def test_ancestry_queries_use_parent_chain(self):
-        self.assertIn('return isInParentChain(self, a1)', self.source)
-        self.assertIn('return isInParentChain(a1, self)', self.source)
+        self.assertIn('return R.isInParentChain(self, a1)', self.source)
+        self.assertIn('return R.isInParentChain(a1, self)', self.source)
 
     def test_destroyed_instances_have_no_children_or_descendants(self):
         self.assertIn('return sinfo.destroyed and {} or table.clone(kidsOf(self))', self.source)

@@ -38,8 +38,9 @@ class ProtoShapeDiagnosticTests(unittest.TestCase):
         table = {"items": [numeric_entry(17, function(args=2))]}
         result = static_extract.proto_shape_diagnostics(table)
         self.assertIn("numeric function entries=1", result)
-        self.assertIn("arity-2:1", result)
-        self.assertIn("samples=17:arity-2", result)
+        self.assertIn("outer-arity-2:1", result)
+        self.assertIn("outer-body-not-single-return:1", result)
+        self.assertIn("samples=17:outer-body-not-single-return", result)
         self.assertIn("return-paths=17:f2/body0/tail-empty", result)
 
     def test_recognizes_expected_nested_proto_shape(self):
@@ -51,6 +52,16 @@ class ProtoShapeDiagnosticTests(unittest.TestCase):
         self.assertIn("matches-unwrap-proto:1", result)
         self.assertIn("samples=31:matches-unwrap-proto", result)
         self.assertIn("return-paths=31:f3/body1/tail-AstStatReturn>f2/body2/tail-AstStatReturn>f0/body2/tail-AstStatReturn/ret-AstExprLocal", result)
+
+    def test_accepts_extended_v152_closure_maker_arity(self):
+        inner = function(args=0, body=[{"type": "AstStatWhile"}])
+        middle = function(args=6, body=[{"type": "AstStatLocal"}, ret(inner)])
+        outer = function(args=16, body=[ret(middle)])
+        table = {"items": [numeric_entry(37, outer)]}
+        result = static_extract.proto_shape_diagnostics(table)
+        self.assertIn("outer-arity-16:1", result)
+        self.assertIn("matches-unwrap-proto:1", result)
+        self.assertIsNotNone(static_extract.unwrap_proto(outer))
 
     def test_limits_diagnostic_samples(self):
         table = {"items": [numeric_entry(i, function(args=1)) for i in range(12)]}

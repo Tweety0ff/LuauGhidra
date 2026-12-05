@@ -1,0 +1,59 @@
+import unittest
+from pathlib import Path
+
+
+ENVLOG = Path(__file__).resolve().parents[1] / "runtime" / "envlog.luau"
+
+
+class SchedulerAndInstanceModelTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = ENVLOG.read_text(encoding="utf-8")
+
+    def test_scheduled_threads_have_explicit_state(self):
+        self.assertIn('local SCHEDULED = R.setmetatable({}, { __mode = "k" })', self.source)
+        self.assertIn('entry.state = "queued"', self.source)
+        self.assertIn('d.state = "running"', self.source)
+        self.assertIn('d.state = "completed"', self.source)
+
+    def test_deferred_queue_has_stable_tie_order(self):
+        self.assertIn('if a.due == b.due then return (a.sequence or 0) < (b.sequence or 0) end', self.source)
+
+    def test_all_deferred_coroutines_use_queue_helper(self):
+        self.assertIn('queueThread({ rec = rec, thread = th', self.source)
+        self.assertIn('queueThread({ rec = { params = {}, block = curBlock() }', self.source)
+        self.assertIn('queueThread({ rec = { params = {}, block = { lines = {}, waits = {} } }', self.source)
+
+    def test_cancel_marks_pending_thread_before_close(self):
+        cancel = self.source[self.source.index('cancel = function(...)'):self.source.index('synchronize = function()', self.source.index('cancel = function(...)'))]
+        self.assertIn('SCHEDULED[th]', cancel)
+        self.assertIn('scheduled.state = "cancelled"', cancel)
+        self.assertIn('coroutine.close(th)', cancel)
+
+    def test_parent_changes_prevent_cycles_and_duplicate_children(self):
+        self.assertIn('local function isInParentChain(child, ancestor)', self.source)
+        self.assertIn('attempt to set an Instance as its own ancestor', self.source)
+        self.assertIn('if not exists then R.insert(list, child) end', self.source)
+        self.assertIn('if old == parent then return end', self.source)
+
+    def test_destroy_is_recursive_and_idempotent(self):
+        destroy = self.source[self.source.index('local function destroyInst(p)'):self.source.index('local RUNSERVICE_BOOL', self.source.index('local function destroyInst(p)'))]
+        self.assertIn('if not info or info.destroyed then return end', destroy)
+        self.assertIn('for _, c in children do destroyInst(c) end', destroy)
+        self.assertIn('info.destroyed = true', destroy)
+
+    def test_destroyed_instances_cannot_be_reparented(self):
+        self.assertIn('if ci.destroyed then', self.source)
+        self.assertIn('attempt to parent an Instance to a destroyed Instance', self.source)
+
+    def test_ancestry_queries_use_parent_chain(self):
+        self.assertIn('return isInParentChain(self, a1)', self.source)
+        self.assertIn('return isInParentChain(a1, self)', self.source)
+
+    def test_destroyed_instances_have_no_children_or_descendants(self):
+        self.assertIn('return sinfo.destroyed and {} or table.clone(kidsOf(self))', self.source)
+        self.assertIn('return sinfo.destroyed and {} or descendants(self, {})', self.source)
+
+
+if __name__ == "__main__":
+    unittest.main()

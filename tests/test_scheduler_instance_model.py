@@ -25,6 +25,16 @@ class SchedulerAndInstanceModelTests(unittest.TestCase):
         self.assertIn('queueThread({ rec = { params = {}, block = { lines = {}, waits = {} } }', self.source)
 
 
+
+    def test_spawn_returns_the_coroutine_created_for_callback(self):
+        runner = self.source[self.source.index('local function runInBlock(block, fn, ...)'):self.source.index('-- Runs `fn` with fresh parameter proxies', self.source.index('local function runInBlock(block, fn, ...)'))]
+        self.assertIn('local th = R.type(fn) == "thread" and fn or coroutine.create(fn)', runner)
+        self.assertIn('lastThread = th', runner)
+        spawn = self.source[self.source.index('local function spawnLike(label, fn, ...)'):self.source.index('local function doWait(label, t)', self.source.index('local function spawnLike(label, fn, ...)'))]
+        self.assertIn('local th = lastThread', spawn)
+        self.assertIn('THREADP[th] = p', spawn)
+        self.assertIn('return th', spawn)
+
     def test_nested_callbacks_restore_their_own_thread_identity(self):
         runner = self.source[self.source.index('local function runInBlock(block, fn, ...)'):self.source.index('-- Runs `fn` with fresh parameter proxies', self.source.index('local function runInBlock(block, fn, ...)'))]
         self.assertIn('local res = table.pack(coroutine.resume(th, ...))', runner)

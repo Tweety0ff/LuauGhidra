@@ -1140,8 +1140,13 @@ local function runHandlers()
                         or h.signalName == "DescendantRemoving"
                 if not hierarchy then
                         popTo(1)
-                        local ok, err = R.pcall(runInBlock, h.rec.block, h.fn, R.unpack(h.args, 1, h.n))
-                        if not ok and err == ABORT then
+                        local ok, result = R.pcall(runInBlock, h.rec.block, h.fn, R.unpack(h.args, 1, h.n))
+                        -- runInBlock reports coroutine failures as (false, error)
+                        -- inside its return tuple; pcall itself can still succeed.
+                        -- Preserve ABORT across that wrapper and stop this pass.
+                        local handlerError = not ok and result or
+                                (R.type(result) == "table" and result[1] == false and result[2] or nil)
+                        if handlerError == ABORT then
                                 DEFERRED.running = wasRunning
                                 return
                         end
@@ -1149,7 +1154,6 @@ local function runHandlers()
         end
         DEFERRED.running = wasRunning
 end
-
 local function runDeferred()
         if DEFERRED.running then return end
         DEFERRED.running = true

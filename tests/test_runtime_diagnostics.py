@@ -47,5 +47,19 @@ class RuntimeDiagnosticsTests(unittest.TestCase):
         self.assertIn('if R.type(v) == "number"\n', SOURCE)
 
 
+    def test_runtime_helpers_use_r_namespace_to_preserve_local_registers(self):
+        for name in (
+            "p2dKey", "SCHEDULED", "scheduleSequence", "queueThread",
+            "SERVICE_CLASSES", "isServiceClass", "isInParentChain",
+            "fireHierarchySignal", "fireDescendantSignal", "subtree",
+            "unknownGlobalSites",
+        ):
+            self.assertRegex(SOURCE, r"(?m)^R\\." + name + r"\\s*=")
+            self.assertNotRegex(
+                SOURCE,
+                r"(?m)^local(?: function)?\\s+" + name + r"\\b",
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -24,6 +24,10 @@ class RuntimeDiagnosticsTests(unittest.TestCase):
         self.assertIn("anti-tamper buffer guard event(s) suppressed", SOURCE)
         self.assertIn("anti-tamper trigger attribution unavailable", SOURCE)
 
+    def test_datamodel_identity_properties_are_not_exposed_on_every_instance(self):
+        self.assertIn('if p == GAMEP or info.className == "DataModel" then', SOURCE)
+        self.assertIn('if k == "JobId" then return CFG.__superz_job_id', SOURCE)
+
 
 if __name__ == "__main__":
     unittest.main()

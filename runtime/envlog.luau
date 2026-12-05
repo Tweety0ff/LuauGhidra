@@ -15,7 +15,6 @@
 ]]
 
 local CFG = __CONFIG or {}
-local apiUnknownMembers = {}
 local MAX_STMTS = CFG.max_stmts or 250000
 local MAX_BLOCK = CFG.max_block or 25000
 local MAX_WAITS = CFG.max_waits or 50
@@ -24,6 +23,7 @@ local TIME_BUDGET = CFG.time_budget or 30
 
 -- untouched references to the real globals
 local R = {
+        apiUnknownMembers = {},
         type = type, typeof = typeof, tostring = tostring, tonumber = tonumber,
         pairs = pairs, ipairs = ipairs, next = next, select = select,
         rawget = rawget, rawset = rawset, rawequal = rawequal, rawlen = rawlen,
@@ -2709,7 +2709,7 @@ PMT.__index = function(p, k)
                                 sigKey = info.id .. "." .. k })
                         return c
                 end
-                if kind == nil then remember(apiUnknownMembers, cls .. "." .. k) end
+                if kind == nil then remember(R.apiUnknownMembers, cls .. "." .. k) end
                 if kind == "prop" then
                         local vt = propType(cls, k)
                         if vt and NUMERIC_T[vt] then return NUM_DEFAULT[k] or 0 end
@@ -6572,11 +6572,11 @@ if #unknownGlobals > 0 then
                 if unknownGlobalSites[name] then R.insert(header, "--   " .. name .. " first read at " .. unknownGlobalSites[name]) end
         end
 end
-if #apiUnknownMembers > 0 then
-        local names = apiUnknownMembers
+if #R.apiUnknownMembers > 0 then
+        local names = R.apiUnknownMembers
         if #names > 12 then names = { R.unpack(names, 1, 12) }; R.insert(names, "...") end
         R.insert(header, R.fmt("-- warning: %d member(s) are absent from the bundled Roblox API metadata; permissive proxy fallback used: %s",
-                #apiUnknownMembers, R.concat(names, ", ")))
+                #R.apiUnknownMembers, R.concat(names, ", ")))
 end
 if assumedCmp > 0 then
         R.insert(header, R.fmt("-- warning: %d comparison(s) on opaque values were assumed "

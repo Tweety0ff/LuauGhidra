@@ -1,0 +1,29 @@
+import unittest
+from pathlib import Path
+
+SOURCE = (Path(__file__).resolve().parents[1] / "runtime" / "envlog.luau").read_text(encoding="utf-8")
+
+
+class RuntimeDiagnosticsTests(unittest.TestCase):
+    def test_unknown_global_records_first_read_site(self):
+        self.assertIn("local unknownGlobalSites = {}", SOURCE)
+        self.assertIn('debug.info(2, "s")', SOURCE)
+        self.assertIn('debug.info(2, "l")', SOURCE)
+        self.assertIn("first read at ", SOURCE)
+
+    def test_unknown_roblox_members_are_reported_without_changing_fallback(self):
+        self.assertIn("remember(apiUnknownMembers, cls .. \".\" .. k)", SOURCE)
+        self.assertIn("permissive proxy fallback used", SOURCE)
+        self.assertIn("if isMethodName(k) and info.tname ~= \"table\" then", SOURCE)
+
+    def test_tamper_attribution_tolerates_missing_entry_ring(self):
+        self.assertIn('local ent = R.rawget(E, "__ENT")', SOURCE)
+        self.assertIn('if R.type(ent) ~= "table" or R.type(ent.n) ~= "number" or ent.n < 2 then return end', SOURCE)
+
+    def test_tamper_events_and_missing_attribution_are_reported(self):
+        self.assertIn("anti-tamper buffer guard event(s) suppressed", SOURCE)
+        self.assertIn("anti-tamper trigger attribution unavailable", SOURCE)
+
+
+if __name__ == "__main__":
+    unittest.main()

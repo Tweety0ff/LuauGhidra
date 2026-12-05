@@ -47,6 +47,13 @@ class RuntimeDiagnosticsTests(unittest.TestCase):
         self.assertIn('if R.type(v) == "number"\n', SOURCE)
 
 
+    def test_buffer_oob_diagnostics_report_the_failing_api_call(self):
+        self.assertIn('if CFG.debug_pcall then', SOURCE)
+        self.assertIn('local methodName, original = name, fn', SOURCE)
+        self.assertIn('"[buffer-oob] "', SOURCE)
+        self.assertIn('"buffer access out of bounds"', SOURCE)
+        self.assertIn('R.error(err, 0)', SOURCE)
+
     def test_runtime_helpers_use_r_namespace_to_preserve_local_registers(self):
         for name in (
             "p2dKey", "SCHEDULED", "scheduleSequence", "queueThread",

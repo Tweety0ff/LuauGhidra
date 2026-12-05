@@ -844,7 +844,7 @@ local P2D_MISS = false -- offline run needed a Path2D answer nobody recorded
 -- Build a stable geometry fingerprint for the Path2D instance. The old
 -- key used only method + query arguments, so two different curves queried at
 -- the same t could incorrectly share a replay entry.
-local function p2dKey(name, args, self, sinfo)
+R.p2dKey = function(name, args, self, sinfo)
         local parts = { name }
         local function finiteNumber(v)
                 return R.type(v) == "number" and v == v and v ~= R.huge and v ~= -R.huge
@@ -1043,24 +1043,24 @@ end
 -- `function(params) <recorded body> end`.
 local DEFERRED = {}
 -- Track queued coroutines explicitly so cancellation is deterministic.
-local SCHEDULED = R.setmetatable({}, { __mode = "k" })
-local scheduleSequence = 0
-local function queueThread(entry)
+R.SCHEDULED = R.setmetatable({}, { __mode = "k" })
+R.scheduleSequence = 0
+R.queueThread = function(entry)
         local th = entry.thread
         if R.type(th) ~= "thread" then return false end
-        local current = SCHEDULED[th]
+        local current = R.SCHEDULED[th]
         -- A running scheduled coroutine may call task.wait and enqueue its next
         -- continuation. Keep rejecting duplicate queued entries, but let that
-        -- continuation replace the currently-running entry in SCHEDULED.
+        -- continuation replace the currently-running entry in R.SCHEDULED.
         if current and current.state == "queued" then
                 return false
         end
         local threadStatus = coroutine.status(th)
         if threadStatus ~= "suspended" and threadStatus ~= "running" then return false end
-        scheduleSequence += 1
-        entry.sequence = scheduleSequence
+        R.scheduleSequence += 1
+        entry.sequence = R.scheduleSequence
         entry.state = "queued"
-        SCHEDULED[th] = entry
+        R.SCHEDULED[th] = entry
         R.insert(DEFERRED, entry)
         return true
 end
@@ -1107,7 +1107,7 @@ function captureFunction(fn, names, args, defer, eventMeta)
                 -- main script, and only if nothing cancelled it in the meantime
                 local th = coroutine.create(fn)
                 lastThread = th
-                queueThread({ rec = rec, thread = th, args = callArgs, n = args and args.n or #callArgs, due = defer })
+                R.queueThread({ rec = rec, thread = th, args = callArgs, n = args and args.n or #callArgs, due = defer })
                 return "\3" .. fid .. "\4"
         end
         local tryAlt = CFG._cbtry and not args
@@ -1173,10 +1173,10 @@ local function runDeferred()
                 end)
                 local d = R.remove(DEFERRED, 1)
                 if d.state == "cancelled" or coroutine.status(d.thread) ~= "suspended" then
-                        local isCurrent = SCHEDULED[d.thread] == d
+                        local isCurrent = R.SCHEDULED[d.thread] == d
                         d.state = "cancelled"
                         if isCurrent then
-                                SCHEDULED[d.thread] = nil
+                                R.SCHEDULED[d.thread] = nil
                                 if d.rec and d.rec.block then
                                         R.insert(d.rec.block.lines, { text = "-- [envlog] cancelled before it ran" })
                                 end
@@ -1193,10 +1193,10 @@ local function runDeferred()
                                 d.state = "completed"
                         else
                                 -- A resumed coroutine may yield again. Its task.wait call
-                                -- has already queued the next continuation in SCHEDULED.
+                                -- has already queued the next continuation in R.SCHEDULED.
                                 d.state = "suspended"
                         end
-                        if SCHEDULED[d.thread] == d then SCHEDULED[d.thread] = nil end
+                        if R.SCHEDULED[d.thread] == d then R.SCHEDULED[d.thread] = nil end
                         if failed and runError == ABORT then aborted = true end
                 end
         end
@@ -1421,7 +1421,7 @@ end
 -- API.classes contains every Roblox class, not only classes accepted by
 -- game:GetService(). Keep this explicit service-class allowlist separate from
 -- the generated class hierarchy so GetService("Part") cannot fabricate a service.
-local SERVICE_CLASSES = {}
+R.SERVICE_CLASSES = {}
 for _, name in {
         "Workspace", "Players", "RunService", "ReplicatedStorage", "ServerStorage",
         "ServerScriptService", "StarterGui", "StarterPack", "StarterPlayer", "Lighting",
@@ -1436,10 +1436,10 @@ for _, name in {
         "TestService", "StudioService", "ChangeHistoryService", "Selection",
         "UserGameSettings", "MarketplaceService", "GuiService", "NetworkClient",
 } do
-        SERVICE_CLASSES[name] = true
+        R.SERVICE_CLASSES[name] = true
 end
-local function isServiceClass(name)
-        return API.classes[name] ~= nil and SERVICE_CLASSES[name] == true
+R.isServiceClass = function(name)
+        return API.classes[name] ~= nil and R.SERVICE_CLASSES[name] == true
 end
 
 local serviceCache = {}
@@ -1473,7 +1473,7 @@ local function kidsOf(p)
         info.kids = info.kids or {}
         return info.kids
 end
-local function isInParentChain(child, ancestor)
+R.isInParentChain = function(child, ancestor)
         local seen = {}
         local current = INFO[child] and INFO[child].props.Parent
         while isP(current) and not seen[current] do
@@ -1483,7 +1483,7 @@ local function isInParentChain(child, ancestor)
         end
         return false
 end
-local function fireHierarchySignal(instance, signalName, ...)
+R.fireHierarchySignal = function(instance, signalName, ...)
         if not isP(instance) then return end
         local signalKey = INFO[instance] and (INFO[instance].id .. "." .. signalName)
         if not signalKey then return end
@@ -1510,17 +1510,17 @@ local function fireHierarchySignal(instance, signalName, ...)
         end
 end
 
-local function fireDescendantSignal(ancestor, signalName, descendant)
+R.fireDescendantSignal = function(ancestor, signalName, descendant)
         local current = ancestor
         local seen = {}
         while isP(current) and not seen[current] do
                 seen[current] = true
-                fireHierarchySignal(current, signalName, descendant)
+                R.fireHierarchySignal(current, signalName, descendant)
                 current = INFO[current] and INFO[current].props.Parent
         end
 end
 
-local function subtree(root)
+R.subtree = function(root)
         local out, seen = {}, {}
         local function visit(node)
                 if not isP(node) or seen[node] then return end
@@ -1543,15 +1543,15 @@ local function setParent(child, parent)
         if isP(parent) and INFO[parent] and INFO[parent].destroyed then
                 R.error("attempt to parent an Instance to a destroyed Instance", 0)
         end
-        if parent == child or (isP(parent) and isInParentChain(parent, child)) then
+        if parent == child or (isP(parent) and R.isInParentChain(parent, child)) then
                 R.error("attempt to set an Instance as its own ancestor", 0)
         end
         local old = ci.props.Parent
         if old == parent then return end
-        local moved = subtree(child)
+        local moved = R.subtree(child)
         if isP(old) then
-                fireHierarchySignal(old, "ChildRemoved", child)
-                for _, node in moved do fireDescendantSignal(old, "DescendantRemoving", node) end
+                R.fireHierarchySignal(old, "ChildRemoved", child)
+                for _, node in moved do R.fireDescendantSignal(old, "DescendantRemoving", node) end
                 local list = kidsOf(old)
                 for i = #list, 1, -1 do
                         if list[i] == child then R.remove(list, i) end
@@ -1565,11 +1565,11 @@ local function setParent(child, parent)
         end
         ci.props.Parent = parent
         for _, node in moved do
-                fireHierarchySignal(node, "AncestryChanged", node, INFO[node].props.Parent)
+                R.fireHierarchySignal(node, "AncestryChanged", node, INFO[node].props.Parent)
         end
         if isP(parent) then
-                fireHierarchySignal(parent, "ChildAdded", child)
-                for _, node in moved do fireDescendantSignal(parent, "DescendantAdded", node) end
+                R.fireHierarchySignal(parent, "ChildAdded", child)
+                for _, node in moved do R.fireDescendantSignal(parent, "DescendantAdded", node) end
         end
         local rc = REALV[child]
         if rc ~= nil and R.typeof(rc) == "Instance" then
@@ -1996,12 +1996,12 @@ local function onCall(p, ...)
                 end
                 -- unknown names: Roblox errors (GetService) / returns nil (FindService);
                 -- Script42 checks GetService("RunsServices") and spins if it succeeds
-                if R.type(svc) == "string" and not isServiceClass(svc) then
+                if R.type(svc) == "string" and not R.isServiceClass(svc) then
                         if name == "FindService" then return nil end
                         R.error(R.fmt("'%s' is not a valid Service name", svc), 0)
                 end
                 local r = callP(calleeText .. "(" .. fmtArgs(R.unpack(args, 1, args.n)) .. ")", R.type(svc) == "string" and svc or "service", "Instance", true)
-                if R.type(svc) == "string" and isServiceClass(svc) then
+                if R.type(svc) == "string" and R.isServiceClass(svc) then
                         INFO[r].className = svc
                         INFO[r].props.Name = svc
                         INFO[r].props.ClassName = svc
@@ -2082,9 +2082,9 @@ local function onCall(p, ...)
                 end
         end
         if name == "IsDescendantOf" and isMethod and isP(a1) then
-                return isInParentChain(self, a1)
+                return R.isInParentChain(self, a1)
         elseif name == "IsAncestorOf" and isMethod and isP(a1) then
-                return isInParentChain(a1, self)
+                return R.isInParentChain(a1, self)
         elseif name == "IsA" then
                 return true
         end
@@ -2268,7 +2268,7 @@ if name == "HttpGet" or name == "HttpGetAsync" or name == "HttpPost" or name == 
                 end
         end
         if not NATIVE and sinfo and sinfo.className == "Path2D" and R.type(name) == "string" and (name == "GetLength" or name == "GetBoundingRect" or R.find(name, "OnCurve", 1, true)) then
-                local replayKey = p2dKey(name, args, self, sinfo)
+                local replayKey = R.p2dKey(name, args, self, sinfo)
                 local rec = replayKey and __P2D and __P2D[replayKey]
                 if rec and CFG.p2d_check then
                         -- --cfg p2d_check=true: compare the offline model with recorded answers
@@ -2316,7 +2316,7 @@ if name == "HttpGet" or name == "HttpGetAsync" or name == "HttpPost" or name == 
                                 local hint0 = R.match(name, "^Get(%u%w*)$") or "result"
                                 hint0 = R.gsub(hint0, "^%u", string.lower)
                                 if isInst and r.ClassName == "Path2D" then
-                                        local replayKey = p2dKey(name, args, self, sinfo)
+                                        local replayKey = R.p2dKey(name, args, self, sinfo)
                                         if replayKey then
                                                 local enc = {}
                                                 for i = 2, res.n do enc[#enc + 1] = p2dEncode(res[i]) or "?" end
@@ -3357,7 +3357,7 @@ local function doWait(label, t)
                 if captureDepth > 0 then
                         emit({ text = label .. "(" .. (t ~= nil and fmt(t) or "") .. ")" })
                         onWait()
-                        queueThread({ rec = { params = {}, block = curBlock() }, thread = th,
+                        R.queueThread({ rec = { params = {}, block = curBlock() }, thread = th,
                                 args = { ret1, ret2, n = 2 }, n = 2, due = 0.25 })
                 end
                 return coroutine.yield(ret1, ret2)
@@ -3397,7 +3397,7 @@ local function scheduleLater(label, delayArg, due, fn, ...)
                 -- resuming an existing thread later: record it and resume it at the end
                 local th = fn
                 local args = table.pack(...)
-                queueThread({ rec = { params = {}, block = { lines = {}, waits = {} } }, thread = th,
+                R.queueThread({ rec = { params = {}, block = { lines = {}, waits = {} } }, thread = th,
                         args = args, n = args.n, due = due })
                 emit({ text = label .. "(" .. (delayArg and (fmt(delayArg) .. ", ") or "") .. fmt(th) .. ")" })
                 return th
@@ -3441,7 +3441,7 @@ E.task = {
                         argError(1, "cancel", "thread", ...)
                 end
                 emit({ text = "task.cancel(" .. fmt(th) .. ")" })
-                local scheduled = SCHEDULED[th]
+                local scheduled = R.SCHEDULED[th]
                 if scheduled and scheduled.state == "queued" then
                         scheduled.state = "cancelled"
                         scheduled.cancelled = true
@@ -5995,7 +5995,7 @@ CFUNCS[E.debug.info] = true
 
 -- anything else resolves to a named proxy so executor APIs etc. show up
 local unknownGlobals = {}
-local unknownGlobalSites = {}
+R.unknownGlobalSites = {}
 -- globals the script itself assigned (any value). A key that was written and
 -- later nil'd must read back as nil (real Luau state), NOT as a proxy: Luarmor
 ---style anti-dump consumes a handoff global (`_bsdata0 = nil`) before an inner
@@ -6022,8 +6022,8 @@ R.setmetatable(ENV, {
                 end
                 if CFG.ptrace then R.print("[unknown-global]", k) end
                 remember(unknownGlobals, k)
-                if not unknownGlobalSites[k] then
-                        unknownGlobalSites[k] = R.fmt("%s:%s", R.tostring(debug.info(2, "s")), R.tostring(debug.info(2, "l")))
+                if not R.unknownGlobalSites[k] then
+                        R.unknownGlobalSites[k] = R.fmt("%s:%s", R.tostring(debug.info(2, "s")), R.tostring(debug.info(2, "l")))
                 end
                 R.rawset(ENV, k, p)
                 return p
@@ -6569,7 +6569,7 @@ if #unknownGlobals > 0 then
                 .. "(guessed behaviour, see their call sites): %s", #unknownGlobals, R.concat(names, ", ")))
         for i = 1, math.min(#unknownGlobals, 12) do
                 local name = unknownGlobals[i]
-                if unknownGlobalSites[name] then R.insert(header, "--   " .. name .. " first read at " .. unknownGlobalSites[name]) end
+                if R.unknownGlobalSites[name] then R.insert(header, "--   " .. name .. " first read at " .. R.unknownGlobalSites[name]) end
         end
 end
 if #R.apiUnknownMembers > 0 then

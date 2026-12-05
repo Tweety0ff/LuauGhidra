@@ -70,6 +70,8 @@ class ProtoShapeDiagnosticTests(unittest.TestCase):
         self.assertIn('inner_kinds = "+".join(st.get("type", "?") for st in inner_body)', source)
         self.assertIn('def statement_shape(st):', source)
         self.assertIn('While(cond=', source)
+        self.assertIn('vm-loop-shape', source)
+        self.assertIn('condition_shape += "(" + str(condition.get("value")) + ")"', source)
         self.assertIn('"yes" if is_module(f3) else "no"', source)
 
     def test_limits_diagnostic_samples(self):

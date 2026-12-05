@@ -56,6 +56,9 @@ class RuntimeDiagnosticsTests(unittest.TestCase):
 
         require_fragment('if CFG.debug_pcall then')
         require_fragment('local bufferIds = {}')
+        require_fragment('local bufferHistoryById = {}')
+        require_fragment('if #sameBuffer > 128 then R.remove(sameBuffer, 1) end')
+        require_fragment('[same-buffer-history id=')
         require_fragment('R.rawget(bufferIds, v)')
         require_fragment('R.rawset(bufferIds, v, id)')
         require_fragment('"buffer(id=" .. R.tostring(id) .. ",len="')

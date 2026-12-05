@@ -3196,6 +3196,13 @@ E.buffer = (function()
                                                 call = call .. (okArg and argText or "?")
                                         end
                                         call = call .. ")"
+                                        local callerName = nil
+                                        if methodName == "readu32" or methodName == "readu8"
+                                                or methodName == "readstring" then
+                                                local _, _, name = debug.info(2, "sln")
+                                                callerName = name
+                                                if callerName then call = call .. " @" .. R.tostring(callerName) end
+                                        end
                                         R.insert(bufferTrace, call)
                                         if #bufferTrace > 24 then R.remove(bufferTrace, 1) end
                                         if primaryBufferId then
@@ -3205,7 +3212,11 @@ E.buffer = (function()
                                                         R.rawset(bufferHistoryById, primaryBufferId, sameBuffer)
                                                 end
                                                 R.insert(sameBuffer, call)
-                                                if #sameBuffer > 128 then R.remove(sameBuffer, 1) end
+                                                local sameBufferIndex = #sameBuffer
+                                                if #sameBuffer > 128 then
+                                                        R.remove(sameBuffer, 1)
+                                                        sameBufferIndex -= 1
+                                                end
                                         end
                                         local callerStack = ""
                                         if methodName == "readstring" then
@@ -3222,10 +3233,20 @@ E.buffer = (function()
                                         if result[1] then
                                                 local returned = result[2]
                                                 local rt = R.type(returned)
+                                                local resultText = nil
                                                 if rt == "number" or rt == "boolean" then
-                                                        bufferTrace[#bufferTrace] = call .. " => " .. rt .. "(" .. R.tostring(returned) .. ")"
+                                                        resultText = rt .. "(" .. R.tostring(returned) .. ")"
                                                 elseif rt == "string" then
-                                                        bufferTrace[#bufferTrace] = call .. " => string(len=" .. R.tostring(#returned) .. ")"
+                                                        resultText = "string(len=" .. R.tostring(#returned) .. ")"
+                                                end
+                                                if resultText then
+                                                        bufferTrace[#bufferTrace] = call .. " => " .. resultText
+                                                        if primaryBufferId then
+                                                                local sameBuffer = R.rawget(bufferHistoryById, primaryBufferId)
+                                                                if sameBuffer and sameBufferIndex then
+                                                                        sameBuffer[sameBufferIndex] = call .. " => " .. resultText
+                                                                end
+                                                        end
                                                 end
                                         end
                                         if not result[1] then

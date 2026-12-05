@@ -845,79 +845,80 @@ local P2D_MISS = false -- offline run needed a Path2D answer nobody recorded
 -- the same t could incorrectly share a replay entry.
 local function p2dKey(name, args, self, sinfo)
         local parts = { name }
+        local function finiteNumber(v)
+                return R.type(v) == "number" and v == v and v ~= R.huge and v ~= -R.huge
+        end
         for i = 1, args.n do
-                local a = args[i]
-                parts[#parts + 1] = R.type(a) == "number" and R.fmt("arg:%.17g", a)
-                        or ("argtype:" .. R.tostring(R.typeof(a)))
+                local a, t = args[i], R.type(args[i])
+                if t == "number" and finiteNumber(a) then
+                        parts[#parts + 1] = R.fmt("arg:n:%.17g", a)
+                elseif t == "string" then
+                        parts[#parts + 1] = "arg:s:" .. #a .. ":" .. a
+                elseif t == "boolean" then
+                        parts[#parts + 1] = a and "arg:b:1" or "arg:b:0"
+                elseif a == nil then
+                        parts[#parts + 1] = "arg:nil"
+                else
+                        return nil, "query-argument-unknown"
+                end
         end
         local function addUDim2(value)
+                local values
                 if isP(value) and CHAIN.p2d and CHAIN.p2d.udim2 then
-                        local u = CHAIN.p2d.udim2(value)
-                        if u then
-                                parts[#parts + 1] = R.fmt("%.17g,%.17g,%.17g,%.17g", u[1], u[2], u[3], u[4])
-                                return true
-                        end
+                        values = CHAIN.p2d.udim2(value)
                 elseif value ~= nil then
-                        local ok, x, y = R.pcall(function()
-                                return value.X, value.Y
-                        end)
+                        local ok, x, y = R.pcall(function() return value.X, value.Y end)
                         if ok and x and y then
-                                local ok2, values = R.pcall(function()
+                                local ok2, v = R.pcall(function()
                                         return { x.Scale, x.Offset, y.Scale, y.Offset }
                                 end)
-                                if ok2 then
-                                        parts[#parts + 1] = R.fmt("%.17g,%.17g,%.17g,%.17g",
-                                                values[1], values[2], values[3], values[4])
-                                        return true
-                                end
+                                if ok2 then values = v end
                         end
                 end
-                parts[#parts + 1] = "udim2:unknown"
-                return false
-        end
-        -- Parent frame dimensions affect the engine's resolved curve geometry.
-        if CHAIN.p2d and CHAIN.p2d.frameSize then
-                local ok, w, h = R.pcall(CHAIN.p2d.frameSize, self)
-                if ok and w and h then
-                        parts[#parts + 1] = R.fmt("frame:%.17g,%.17g", w, h)
-                else
-                        parts[#parts + 1] = "frame:unknown"
+                if R.type(values) ~= "table" or #values ~= 4 then return false end
+                for i = 1, 4 do
+                        if not finiteNumber(values[i]) then return false end
                 end
+                parts[#parts + 1] = R.fmt("udim2:%.17g,%.17g,%.17g,%.17g",
+                        values[1], values[2], values[3], values[4])
+                return true
         end
+        if not CHAIN.p2d or not CHAIN.p2d.frameSize then return nil, "frame-size-unavailable" end
+        local okFrame, w, h = R.pcall(CHAIN.p2d.frameSize, self)
+        if not okFrame or not finiteNumber(w) or not finiteNumber(h) then
+                return nil, "frame-size-unknown"
+        end
+        parts[#parts + 1] = R.fmt("frame:%.17g,%.17g", w, h)
         local points = sinfo and sinfo.p2dPoints
         if R.type(points) == "table" then
                 parts[#parts + 1] = "points:" .. R.tostring(#points)
-                for _, point in R.ipairs(points) do
+                for i, point in R.ipairs(points) do
                         local ctor = isP(point) and INFO[point] and INFO[point].ctor
-                        if ctor and ctor.ns == "Path2DControlPoint" then
-                                for j = 1, 3 do addUDim2(ctor.args[j]) end
-                        else
-                                parts[#parts + 1] = "control-point:unknown"
+                        if not ctor or ctor.ns ~= "Path2DControlPoint" or R.type(ctor.args) ~= "table" then
+                                return nil, "control-point-unknown"
                         end
+                        for j = 1, 3 do
+                                if not addUDim2(ctor.args[j]) then return nil, "control-point-geometry-unknown" end
+                        end
+                        parts[#parts + 1] = "point-index:" .. R.tostring(i)
                 end
         elseif NATIVE and self and REALV[self] then
-                -- Studio capture: read the real control points so its cache key
-                -- has the same geometry information as the offline replay.
-                local ok, realPoints = R.pcall(function()
-                        return REALV[self]:GetControlPoints()
-                end)
-                if ok and R.type(realPoints) == "table" then
-                        parts[#parts + 1] = "points:" .. R.tostring(#realPoints)
-                        for _, point in R.ipairs(realPoints) do
-                                local okPoint, pos, left, right = R.pcall(function()
-                                        return point.Position, point.LeftTangent, point.RightTangent
-                                end)
-                                if okPoint then
-                                        addUDim2(pos); addUDim2(left); addUDim2(right)
-                                else
-                                        parts[#parts + 1] = "control-point:unknown"
-                                end
+                local okPoints, realPoints = R.pcall(function() return REALV[self]:GetControlPoints() end)
+                if not okPoints or R.type(realPoints) ~= "table" then
+                        return nil, "control-points-unavailable"
+                end
+                parts[#parts + 1] = "points:" .. R.tostring(#realPoints)
+                for i, point in R.ipairs(realPoints) do
+                        local okPoint, pos, left, right = R.pcall(function()
+                                return point.Position, point.LeftTangent, point.RightTangent
+                        end)
+                        if not okPoint or not addUDim2(pos) or not addUDim2(left) or not addUDim2(right) then
+                                return nil, "control-point-geometry-unknown"
                         end
-                else
-                        parts[#parts + 1] = "points:unknown"
+                        parts[#parts + 1] = "point-index:" .. R.tostring(i)
                 end
         else
-                parts[#parts + 1] = "points:unknown"
+                return nil, "control-points-unknown"
         end
         return R.concat(parts, "|")
 end
@@ -2062,18 +2063,19 @@ if name == "HttpGet" or name == "HttpGetAsync" or name == "HttpPost" or name == 
                 end
         end
         if not NATIVE and sinfo and sinfo.className == "Path2D" and R.type(name) == "string" and (name == "GetLength" or name == "GetBoundingRect" or R.find(name, "OnCurve", 1, true)) then
-                local rec = __P2D and __P2D[p2dKey(name, args, self, sinfo)]
+                local replayKey, keyError = p2dKey(name, args, self, sinfo)
+                local rec = replayKey and __P2D and __P2D[replayKey]
                 if rec and CFG.p2d_check then
                         -- --cfg p2d_check=true: compare the offline model with recorded answers
                         local ok, r = R.pcall(CHAIN.p2d.answer, self, name, args[1])
-                        R.print(MARK .. "P2DCHECK " .. p2dKey(name, args, self, sinfo) .. "\t" .. R.tostring(rec) .. "\t" .. R.tostring(ok and r)
+                        R.print(MARK .. "P2DCHECK " .. replayKey .. "\t" .. R.tostring(rec) .. "\t" .. R.tostring(ok and r)
                                 .. "\t" .. ((ok and r == rec) and "same" or "DIFF"))
                 end
                 if not rec and not CFG.p2d_nomodel then
                         local ok, r = R.pcall(CHAIN.p2d.answer, self, name, args[1])
                         if ok and r then
                                 rec = r
-                                R.insert(P2D_LOG, p2dKey(name, args, self, sinfo) .. "\t" .. r .. "\tmodel")
+                                if replayKey then R.insert(P2D_LOG, replayKey .. "\t" .. r .. "\tmodel") end
                         end
                 end
                 if not rec then P2D_MISS = true end
@@ -2109,9 +2111,12 @@ if name == "HttpGet" or name == "HttpGetAsync" or name == "HttpPost" or name == 
                                 local hint0 = R.match(name, "^Get(%u%w*)$") or "result"
                                 hint0 = R.gsub(hint0, "^%u", string.lower)
                                 if isInst and r.ClassName == "Path2D" then
-                                        local enc = {}
-                                        for i = 2, res.n do enc[#enc + 1] = p2dEncode(res[i]) or "?" end
-                                        R.insert(P2D_LOG, p2dKey(name, args, self, sinfo) .. "\t" .. R.concat(enc, "\t"))
+                                        local replayKey = p2dKey(name, args, self, sinfo)
+                                        if replayKey then
+                                                local enc = {}
+                                                for i = 2, res.n do enc[#enc + 1] = p2dEncode(res[i]) or "?" end
+                                                R.insert(P2D_LOG, replayKey .. "\t" .. R.concat(enc, "\t"))
+                                        end
                                 end
                                 local outv, good = {}, true
                                 for i = 2, res.n do

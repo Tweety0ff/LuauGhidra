@@ -840,11 +840,84 @@ end
 ---------------------------------------------------------------------------
 local P2D_LOG = {}
 local P2D_MISS = false -- offline run needed a Path2D answer nobody recorded
-local function p2dKey(name, args)
+-- Build a stable geometry fingerprint for the Path2D instance. The old
+-- key used only method + query arguments, so two different curves queried at
+-- the same t could incorrectly share a replay entry.
+local function p2dKey(name, args, self, sinfo)
         local parts = { name }
         for i = 1, args.n do
                 local a = args[i]
-                parts[#parts + 1] = R.type(a) == "number" and R.fmt("%.17g", a) or R.tostring(R.typeof(a))
+                parts[#parts + 1] = R.type(a) == "number" and R.fmt("arg:%.17g", a)
+                        or ("argtype:" .. R.tostring(R.typeof(a)))
+        end
+        local function addUDim2(value)
+                if isP(value) and CHAIN.p2d and CHAIN.p2d.udim2 then
+                        local u = CHAIN.p2d.udim2(value)
+                        if u then
+                                parts[#parts + 1] = R.fmt("%.17g,%.17g,%.17g,%.17g", u[1], u[2], u[3], u[4])
+                                return true
+                        end
+                elseif value ~= nil then
+                        local ok, x, y = R.pcall(function()
+                                return value.X, value.Y
+                        end)
+                        if ok and x and y then
+                                local ok2, values = R.pcall(function()
+                                        return { x.Scale, x.Offset, y.Scale, y.Offset }
+                                end)
+                                if ok2 then
+                                        parts[#parts + 1] = R.fmt("%.17g,%.17g,%.17g,%.17g",
+                                                values[1], values[2], values[3], values[4])
+                                        return true
+                                end
+                        end
+                end
+                parts[#parts + 1] = "udim2:unknown"
+                return false
+        end
+        -- Parent frame dimensions affect the engine's resolved curve geometry.
+        if CHAIN.p2d and CHAIN.p2d.frameSize then
+                local ok, w, h = R.pcall(CHAIN.p2d.frameSize, self)
+                if ok and w and h then
+                        parts[#parts + 1] = R.fmt("frame:%.17g,%.17g", w, h)
+                else
+                        parts[#parts + 1] = "frame:unknown"
+                end
+        end
+        local points = sinfo and sinfo.p2dPoints
+        if R.type(points) == "table" then
+                parts[#parts + 1] = "points:" .. R.tostring(#points)
+                for _, point in R.ipairs(points) do
+                        local ctor = isP(point) and INFO[point] and INFO[point].ctor
+                        if ctor and ctor.ns == "Path2DControlPoint" then
+                                for j = 1, 3 do addUDim2(ctor.args[j]) end
+                        else
+                                parts[#parts + 1] = "control-point:unknown"
+                        end
+                end
+        elseif NATIVE and self and REALV[self] then
+                -- Studio capture: read the real control points so its cache key
+                -- has the same geometry information as the offline replay.
+                local ok, realPoints = R.pcall(function()
+                        return REALV[self]:GetControlPoints()
+                end)
+                if ok and R.type(realPoints) == "table" then
+                        parts[#parts + 1] = "points:" .. R.tostring(#realPoints)
+                        for _, point in R.ipairs(realPoints) do
+                                local okPoint, pos, left, right = R.pcall(function()
+                                        return point.Position, point.LeftTangent, point.RightTangent
+                                end)
+                                if okPoint then
+                                        addUDim2(pos); addUDim2(left); addUDim2(right)
+                                else
+                                        parts[#parts + 1] = "control-point:unknown"
+                                end
+                        end
+                else
+                        parts[#parts + 1] = "points:unknown"
+                end
+        else
+                parts[#parts + 1] = "points:unknown"
         end
         return R.concat(parts, "|")
 end
@@ -1989,7 +2062,7 @@ if name == "HttpGet" or name == "HttpGetAsync" or name == "HttpPost" or name == 
                 end
         end
         if not NATIVE and sinfo and sinfo.className == "Path2D" and R.type(name) == "string" and (name == "GetLength" or name == "GetBoundingRect" or R.find(name, "OnCurve", 1, true)) then
-                local rec = __P2D and __P2D[p2dKey(name, args)]
+                local rec = __P2D and __P2D[p2dKey(name, args, self, sinfo)]
                 if rec and CFG.p2d_check then
                         -- --cfg p2d_check=true: compare the offline model with recorded answers
                         local ok, r = R.pcall(CHAIN.p2d.answer, self, name, args[1])

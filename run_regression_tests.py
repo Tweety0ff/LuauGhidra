@@ -32,7 +32,7 @@ def main() -> int:
     )
     count = suite.countTestCases()
     print(f"LuauGhidra regression suite: {count} test(s)")
-    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    result = unittest.TextTestRunner(verbosity=1).run(suite)
 
     if result.wasSuccessful():
         print(f"\nPASS: {result.testsRun} test(s) passed.")

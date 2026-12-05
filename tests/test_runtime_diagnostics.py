@@ -55,6 +55,10 @@ class RuntimeDiagnosticsTests(unittest.TestCase):
             )
 
         require_fragment('if CFG.debug_pcall then')
+        require_fragment('local bufferIds = {}')
+        require_fragment('R.rawget(bufferIds, v)')
+        require_fragment('R.rawset(bufferIds, v, id)')
+        require_fragment('"buffer(id=" .. R.tostring(id) .. ",len="')
         require_fragment('local methodName, original = name, fn')
         require_fragment('"[buffer-fail] "')
         require_fragment('.. " error=" .. R.tostring(err)')

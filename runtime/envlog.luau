@@ -1467,9 +1467,13 @@ local function fireHierarchySignal(instance, signalName, ...)
                                 h.fired = true
                                 if conn and INFO[conn] then INFO[conn].props.Connected = false end
                         end
-                        local ok, err = R.pcall(runInBlock, h.rec.block, h.fn,
+                        local ok, result = R.pcall(runInBlock, h.rec.block, h.fn,
                                 R.unpack(eventArgs, 1, eventArgs.n))
-                        if not ok and err == ABORT then R.error(err, 0) end
+                        -- runInBlock wraps coroutine errors in its return tuple.
+                        -- Do not swallow ABORT merely because the outer pcall succeeded.
+                        local handlerError = not ok and result or
+                                (R.type(result) == "table" and result[1] == false and result[2] or nil)
+                        if handlerError == ABORT then R.error(ABORT, 0) end
                 end
         end
 end

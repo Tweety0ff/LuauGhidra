@@ -3177,14 +3177,15 @@ E.buffer = (function()
                                         local result = { R.pcall(original, ...) }
                                         if not result[1] then
                                                 local err = result[2]
-                                                R.pcall(function()
-                                                        local args = {}
-                                                        for i = 1, argc do
-                                                                args[i] = describeArg(argv[i])
-                                                        end
-                                                        R.print("[buffer-fail] " .. methodName .. "(" .. R.concat(args, ", ")
-                                                                .. ") error=" .. R.tostring(err) .. "\\n" .. debug.traceback())
-                                                end)
+                                                -- Keep the failure report deliberately simple: diagnostics must
+                                                -- not be swallowed by a secondary formatting/traceback error.
+                                                R.pcall(R.print, "[buffer-fail] " .. methodName .. " argc=" .. R.tostring(argc)
+                                                        .. " error=" .. R.tostring(err))
+                                                for i = 1, argc do
+                                                        local okArg, argText = R.pcall(describeArg, argv[i])
+                                                        R.pcall(R.print, "[buffer-arg] " .. R.tostring(i) .. "="
+                                                                .. (okArg and argText or "<unavailable>"))
+                                                end
                                                 R.error(err, 0)
                                         end
                                         return R.unpack(result, 2)

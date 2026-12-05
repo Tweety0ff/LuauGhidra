@@ -240,18 +240,40 @@ def repair_ambiguous(text, max_rounds=50):
 
 
 def proto_shape_diagnostics(table, sample_limit=8):
-    """Describe why numeric function entries do not match unwrap_proto.
-
-    Report AST shape/counts and numeric table keys only; never source text.
-    """
+    """Describe numeric function entry shapes without exposing source text."""
     reasons = {}
     samples = []
+    paths = []
     numeric_functions = 0
 
-    def reject(reason, key):
+    def reject(reason, key, fn=None):
         reasons[reason] = reasons.get(reason, 0) + 1
         if len(samples) < sample_limit:
             samples.append("%s:%s" % (key, reason))
+            if fn is not None:
+                paths.append("%s:%s" % (key, return_function_path(fn)))
+
+    def return_function_path(fn, limit=6):
+        """Summarise only function arities and statement/return node types."""
+        parts = []
+        current = fn
+        for depth in range(limit):
+            if not isinstance(current, dict) or current.get("type") != "AstExprFunction":
+                break
+            args = current.get("args") or []
+            body = ((current.get("body") or {}).get("body") or [])
+            tail = body[-1] if body else {}
+            tail_values = tail.get("list") or [] if tail.get("type") == "AstStatReturn" else []
+            returned = tail_values[0] if len(tail_values) == 1 else None
+            parts.append("f%d/body%d/tail-%s" % (
+                len(args), len(body), tail.get("type", "empty")
+            ))
+            if not isinstance(returned, dict) or returned.get("type") != "AstExprFunction":
+                if returned is not None:
+                    parts[-1] += "/ret-" + returned.get("type", "unknown")
+                break
+            current = returned
+        return ">".join(parts)
 
     for item in table.get("items") or []:
         key = key_of(item)
@@ -262,29 +284,29 @@ def proto_shape_diagnostics(table, sample_limit=8):
         args = value.get("args") or []
         body = ((value.get("body") or {}).get("body") or [])
         if len(args) != 3:
-            reject("arity-%d" % len(args), key)
+            reject("arity-%d" % len(args), key, value)
             continue
         if len(body) != 1 or body[0].get("type") != "AstStatReturn":
-            reject("outer-body-not-single-return", key)
+            reject("outer-body-not-single-return", key, value)
             continue
         first_returns = body[0].get("list") or []
         if len(first_returns) != 1 or first_returns[0].get("type") != "AstExprFunction":
-            reject("outer-return-not-function", key)
+            reject("outer-return-not-function", key, value)
             continue
         second = first_returns[0]
         second_body = ((second.get("body") or {}).get("body") or [])
         if not second_body or second_body[-1].get("type") != "AstStatReturn":
-            reject("middle-body-no-final-return", key)
+            reject("middle-body-no-final-return", key, value)
             continue
         second_returns = second_body[-1].get("list") or []
         if len(second_returns) != 1 or second_returns[0].get("type") != "AstExprFunction":
-            reject("middle-return-not-function", key)
+            reject("middle-return-not-function", key, value)
             continue
         third = second_returns[0]
         if third.get("args") or third.get("vararg"):
-            reject("inner-function-not-zero-arg", key)
+            reject("inner-function-not-zero-arg", key, value)
             continue
-        reject("matches-unwrap-proto", key)
+        reject("matches-unwrap-proto", key, value)
 
     summary = "numeric function entries=%d" % numeric_functions
     if reasons:
@@ -293,6 +315,8 @@ def proto_shape_diagnostics(table, sample_limit=8):
         )
     if samples:
         summary += "; samples=" + ", ".join(samples)
+    if paths:
+        summary += "; return-paths=" + ", ".join(paths)
     return summary
 
 

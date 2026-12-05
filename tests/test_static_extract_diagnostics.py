@@ -1,0 +1,61 @@
+import importlib.util
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "core" / "static_extract.py"
+SPEC = importlib.util.spec_from_file_location("static_extract", SCRIPT)
+static_extract = importlib.util.module_from_spec(SPEC)
+assert SPEC.loader is not None
+sys.path.insert(0, str(ROOT / "core"))
+SPEC.loader.exec_module(static_extract)
+
+
+def function(args=None, body=None, vararg=False):
+    return {
+        "type": "AstExprFunction",
+        "args": [{"name": "a"} for _ in range(args or 0)],
+        "vararg": vararg,
+        "body": {"body": body or []},
+    }
+
+
+def ret(*values):
+    return {"type": "AstStatReturn", "list": list(values)}
+
+
+def numeric_entry(key, value):
+    return {
+        "kind": "general",
+        "key": {"type": "AstExprConstantNumber", "value": key},
+        "value": value,
+    }
+
+
+class ProtoShapeDiagnosticTests(unittest.TestCase):
+    def test_reports_numeric_function_arity_without_source_text(self):
+        table = {"items": [numeric_entry(17, function(args=2))]}
+        result = static_extract.proto_shape_diagnostics(table)
+        self.assertIn("numeric function entries=1", result)
+        self.assertIn("arity-2:1", result)
+        self.assertIn("samples=17:arity-2", result)
+
+    def test_recognizes_expected_nested_proto_shape(self):
+        inner = function(args=0, body=[{"type": "AstStatLocal"}, ret({"type": "AstExprLocal"})])
+        middle = function(args=2, body=[{"type": "AstStatLocal"}, ret(inner)])
+        outer = function(args=3, body=[ret(middle)])
+        table = {"items": [numeric_entry(31, outer)]}
+        result = static_extract.proto_shape_diagnostics(table)
+        self.assertIn("matches-unwrap-proto:1", result)
+        self.assertIn("samples=31:matches-unwrap-proto", result)
+
+    def test_limits_diagnostic_samples(self):
+        table = {"items": [numeric_entry(i, function(args=1)) for i in range(12)]}
+        result = static_extract.proto_shape_diagnostics(table, sample_limit=3)
+        self.assertEqual(result.count("arity-1"), 3)
+        self.assertIn("arity-1:12", result)
+
+
+if __name__ == "__main__":
+    unittest.main()

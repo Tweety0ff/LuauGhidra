@@ -6458,7 +6458,10 @@ else
         local handler = function(e)
                 if e == LOOP or e == ABORT or e == TAMPER then return e end
                 if CFG.debug_pcall and R.szRing then
-                        R.print("[fatal-ring] " .. R.tostring(e) .. "\n" .. R.concat(R.szRing, " | "))
+                        -- Diagnostics must never replace the original script error.
+                        R.pcall(function()
+                                R.print("[fatal-ring] " .. R.tostring(e) .. "\n" .. R.concat(R.szRing, " | "))
+                        end)
                 end
                 return R.tostring(e) .. "\n" .. debug.traceback()
         end

@@ -73,6 +73,13 @@ class SchedulerAndInstanceModelTests(unittest.TestCase):
         self.assertIn('d.state = "failed"', runner)
         self.assertIn('d.error = runError', runner)
 
+    def test_event_handlers_restore_deferred_running_guard(self):
+        handlers = self.source[self.source.index('local function runHandlers()'):self.source.index('local function runDeferred()', self.source.index('local function runHandlers()'))]
+        self.assertIn('local wasRunning = DEFERRED.running', handlers)
+        self.assertIn('DEFERRED.running = true', handlers)
+        self.assertIn('DEFERRED.running = wasRunning', handlers)
+        self.assertIn('if not ok and err == ABORT then', handlers)
+
     def test_deferred_runner_restores_running_flag_after_abort(self):
         runner = self.source[self.source.index('local function runDeferred()'):self.source.index('open-ended blocks', self.source.index('local function runDeferred()'))]
         self.assertIn('if DEFERRED.running then return end', runner)

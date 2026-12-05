@@ -3214,7 +3214,7 @@ E.buffer = (function()
                                                 end
                                                 R.insert(sameBuffer, call)
                                                 sameBufferIndex = #sameBuffer
-                                                if #sameBuffer > 128 then
+                                                if #sameBuffer > 256 then
                                                         R.remove(sameBuffer, 1)
                                                         sameBufferIndex -= 1
                                                 end

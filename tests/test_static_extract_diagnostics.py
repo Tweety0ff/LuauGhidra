@@ -39,7 +39,7 @@ class ProtoShapeDiagnosticTests(unittest.TestCase):
         result = static_extract.proto_shape_diagnostics(table)
         self.assertIn("numeric function entries=1", result)
         self.assertIn("arity-2:1", result)
-        self.assertIn("samples=17:arity-2", result)
+        self.assertIn("samples=17:arity-2", result)\n        self.assertIn("return-paths=17:f2/body0/tail-empty", result)
 
     def test_recognizes_expected_nested_proto_shape(self):
         inner = function(args=0, body=[{"type": "AstStatLocal"}, ret({"type": "AstExprLocal"})])
@@ -48,13 +48,13 @@ class ProtoShapeDiagnosticTests(unittest.TestCase):
         table = {"items": [numeric_entry(31, outer)]}
         result = static_extract.proto_shape_diagnostics(table)
         self.assertIn("matches-unwrap-proto:1", result)
-        self.assertIn("samples=31:matches-unwrap-proto", result)
+        self.assertIn("samples=31:matches-unwrap-proto", result)\n        self.assertIn("return-paths=31:f3/body1/tail-AstStatReturn>f2/body2/tail-AstStatReturn>f0/body2/tail-AstStatReturn", result)
 
     def test_limits_diagnostic_samples(self):
         table = {"items": [numeric_entry(i, function(args=1)) for i in range(12)]}
         result = static_extract.proto_shape_diagnostics(table, sample_limit=3)
         self.assertIn("samples=0:arity-1, 1:arity-1, 2:arity-1", result)
-        self.assertIn("arity-1:12", result)
+        self.assertIn("arity-1:12", result)\n        self.assertEqual(result.count("return-paths="), 1)
 
 
 if __name__ == "__main__":

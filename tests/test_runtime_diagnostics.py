@@ -54,10 +54,10 @@ class RuntimeDiagnosticsTests(unittest.TestCase):
             "fireHierarchySignal", "fireDescendantSignal", "subtree",
             "unknownGlobalSites",
         ):
-            self.assertRegex(SOURCE, r"(?m)^R\\." + name + r"\\s*=")
+            self.assertRegex(SOURCE, r"(?m)^R\." + name + r"\s*=")
             self.assertNotRegex(
                 SOURCE,
-                r"(?m)^local(?: function)?\\s+" + name + r"\\b",
+                r"(?m)^local(?: function)?\s+" + name + r"\b",
             )
 
 

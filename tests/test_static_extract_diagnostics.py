@@ -66,8 +66,10 @@ class ProtoShapeDiagnosticTests(unittest.TestCase):
     def test_small_proto_error_reports_candidate_shapes(self):
         source = (ROOT / "core" / "static_extract.py").read_text(encoding="utf-8")
         self.assertIn('minimum=2048; candidates=', source)
-        self.assertIn('outer-args-%d/body-%d:middle-args-%d/body-%d:inner-body-%d[%s]:module-%s:preamble[%s]', source)
+        self.assertIn('outer-args-%d/body-%d:middle-args-%d/body-%d:inner-body-%d[%s]:detail[%s]:module-%s:preamble[%s]', source)
         self.assertIn('inner_kinds = "+".join(st.get("type", "?") for st in inner_body)', source)
+        self.assertIn('def statement_shape(st):', source)
+        self.assertIn('While(cond=', source)
         self.assertIn('"yes" if is_module(f3) else "no"', source)
 
     def test_limits_diagnostic_samples(self):

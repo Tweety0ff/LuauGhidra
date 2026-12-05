@@ -65,6 +65,9 @@ class RuntimeDiagnosticsTests(unittest.TestCase):
         require_fragment('" [buffer-range offset="')
         require_fragment('" available="')
         require_fragment('" bufferLen="')
+        require_fragment('" [buffer-window start="')
+        require_fragment('" decimal="')
+        require_fragment('R.pcall(buffer.readu8, argv[1], pos)')
 
     def test_runtime_helpers_use_r_namespace_to_preserve_local_registers(self):
         for name in (

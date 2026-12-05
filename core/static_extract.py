@@ -353,10 +353,15 @@ def extract(src):
         candidates = []
         for p in sorted(protos, key=lambda x: x["size"], reverse=True)[:8]:
             f1, f2, f3, pre = p["parts"]
+            inner_body = f3["body"]["body"]
+            middle_body = f2["body"]["body"]
+            inner_kinds = "+".join(st.get("type", "?") for st in inner_body) or "empty"
+            middle_kinds = "+".join(st.get("type", "?") for st in middle_body[:-1]) or "none"
             candidates.append(
-                "%s:size-%d:outer-args-%d/body-%d:middle-args-%d/body-%d:inner-body-%d"
+                "%s:size-%d:outer-args-%d/body-%d:middle-args-%d/body-%d:inner-body-%d[%s]:module-%s:preamble[%s]"
                 % (p["key"], p["size"], len(f1["args"]), len(f1["body"]["body"]),
-                   len(f2["args"]), len(f2["body"]["body"]), len(f3["body"]["body"]))
+                   len(f2["args"]), len(middle_body), len(inner_body), inner_kinds,
+                   "yes" if is_module(f3) else "no", middle_kinds)
             )
         raise ValueError("script proto too small (minimum=2048; candidates="
                          + ", ".join(candidates) + ")")

@@ -1417,6 +1417,30 @@ for _, n in { "Window", "Tab", "Section", "Toggle", "Button", "Slider", "Dropdow
         CLASS_HINT[n] = n
 end
 
+-- API.classes contains every Roblox class, not only classes accepted by
+-- game:GetService(). Keep this explicit service-class allowlist separate from
+-- the generated class hierarchy so GetService("Part") cannot fabricate a service.
+local SERVICE_CLASSES = {}
+for _, name in {
+        "Workspace", "Players", "RunService", "ReplicatedStorage", "ServerStorage",
+        "ServerScriptService", "StarterGui", "StarterPack", "StarterPlayer", "Lighting",
+        "Teams", "SoundService", "HttpService", "TweenService", "UserInputService",
+        "ContextActionService", "GuiService", "CollectionService", "Debris",
+        "PathfindingService", "PhysicsService", "TeleportService", "MarketplaceService",
+        "InsertService", "DataStoreService", "MemoryStoreService", "MessagingService",
+        "TextService", "TextChatService", "Chat", "LocalizationService", "PolicyService",
+        "ContentProvider", "AssetService", "BadgeService", "GroupService", "SocialService",
+        "VoiceChatService", "ProximityPromptService", "HapticService", "VRService", "Stats",
+        "LogService", "ScriptContext", "NetworkClient", "ReplicatedFirst", "CoreGui",
+        "TestService", "StudioService", "ChangeHistoryService", "Selection",
+        "UserGameSettings", "MarketplaceService", "GuiService", "NetworkClient",
+} do
+        SERVICE_CLASSES[name] = true
+end
+local function isServiceClass(name)
+        return API.classes[name] ~= nil and SERVICE_CLASSES[name] == true
+end
+
 local serviceCache = {}
 local GAMEP -- the game proxy (set once it exists)
 local WORKSPACEP -- the workspace proxy
@@ -1971,12 +1995,12 @@ local function onCall(p, ...)
                 end
                 -- unknown names: Roblox errors (GetService) / returns nil (FindService);
                 -- Script42 checks GetService("RunsServices") and spins if it succeeds
-                if R.type(svc) == "string" and not API.classes[svc] then
+                if R.type(svc) == "string" and not isServiceClass(svc) then
                         if name == "FindService" then return nil end
                         R.error(R.fmt("'%s' is not a valid Service name", svc), 0)
                 end
                 local r = callP(calleeText .. "(" .. fmtArgs(R.unpack(args, 1, args.n)) .. ")", R.type(svc) == "string" and svc or "service", "Instance", true)
-                if R.type(svc) == "string" and API.classes[svc] then
+                if R.type(svc) == "string" and isServiceClass(svc) then
                         INFO[r].className = svc
                         INFO[r].props.Name = svc
                         INFO[r].props.ClassName = svc

@@ -78,6 +78,8 @@ class RuntimeDiagnosticsTests(unittest.TestCase):
         require_fragment('[buffer-callers=')
         require_fragment('local callerFn = debug.info(level, "f")')
         require_fragment('argcInfo, isVararg = debug.info(callerFn, "a")')
+        require_fragment('local callerArgs, callerVararg = nil, nil')
+        require_fragment('call = call .. "[args=" .. R.tostring(callerArgs)')
         require_fragment('[args=')
         require_fragment('debug.info(level, "sln")')
         require_fragment('" [buffer-range offset="')

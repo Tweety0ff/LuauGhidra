@@ -163,6 +163,23 @@ def unwrap_proto(fn):
     return fn, f2, f3, b2[:-1]
 
 
+def is_vm_loop_proto(f3):
+    """Return true for the common decoder-loop closure, not user script code."""
+    body = f3["body"]["body"]
+    return (
+        len(body) == 2
+        and body[0].get("type") == "AstStatLocal"
+        and body[1].get("type") == "AstStatWhile"
+        and (body[1].get("condition") or {}).get("type") == "AstExprConstantBool"
+    )
+
+
+def is_script_body(f3):
+    """Reject closure wrappers whose inner function only initializes a loop."""
+    body = f3["body"]["body"]
+    return any(st.get("type") != "AstStatLocal" for st in body)
+
+
 def is_module(f3):
     """body = `local p = {} ... return p`"""
     b = f3["body"]["body"]
@@ -345,11 +362,18 @@ def extract(src):
     if not protos:
         raise ValueError("no script protos found (" + proto_shape_diagnostics(table) + ")")
 
-    main = max(protos, key=lambda x: x["size"])
+    # Decoder closures often have a much larger source span than the actual
+    # script. Their inner function is only `local state; while true do ...`,
+    # so exclude that VM-loop shape before choosing the main script proto.
+    script_protos = [p for p in protos
+                     if not is_vm_loop_proto(p["parts"][2]) and is_script_body(p["parts"][2])]
+    if not script_protos:
+        raise ValueError("no non-VM script proto found (" + proto_shape_diagnostics(table) + ")")
+    main = max(script_protos, key=lambda x: x["size"])
     libs = [p for p in protos if p is not main and is_module(p["parts"][2]) and p["size"] > 4096]
     libs.sort(key=lambda p: p["key"])
-    # a script must really contain game code, not only VM glue
-    if main["size"] < 2048:
+    # Keep a small lower bound against selecting trivial wrapper closures.
+    if main["size"] < 128:
         candidates = []
         for p in sorted(protos, key=lambda x: x["size"], reverse=True)[:8]:
             f1, f2, f3, pre = p["parts"]
@@ -389,7 +413,7 @@ def extract(src):
                    len(f2["args"]), len(middle_body), len(inner_body), inner_kinds, inner_detail,
                    "yes" if is_module(f3) else "no", middle_kinds)
             )
-        raise ValueError("script proto too small (minimum=2048; candidates="
+        raise ValueError("script proto too small (minimum=128; candidates="
                          + ", ".join(candidates) + ")")
 
     for p in libs + [main]:

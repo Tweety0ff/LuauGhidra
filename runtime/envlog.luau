@@ -3177,16 +3177,14 @@ E.buffer = (function()
                                         local result = { R.pcall(original, ...) }
                                         if not result[1] then
                                                 local err = result[2]
-                                                if R.find(R.tostring(err), "buffer access out of bounds", 1, true) then
-                                                        R.pcall(function()
-                                                                local args = {}
-                                                                for i = 1, argc do
-                                                                        args[i] = describeArg(argv[i])
-                                                                end
-                                                                R.print("[buffer-oob] " .. methodName .. "(" .. R.concat(args, ", ")
-                                                                        .. ") error=" .. R.tostring(err) .. "\\n" .. debug.traceback())
-                                                        end)
-                                                end
+                                                R.pcall(function()
+                                                        local args = {}
+                                                        for i = 1, argc do
+                                                                args[i] = describeArg(argv[i])
+                                                        end
+                                                        R.print("[buffer-fail] " .. methodName .. "(" .. R.concat(args, ", ")
+                                                                .. ") error=" .. R.tostring(err) .. "\\n" .. debug.traceback())
+                                                end)
                                                 R.error(err, 0)
                                         end
                                         return R.unpack(result, 2)

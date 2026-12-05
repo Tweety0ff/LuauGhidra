@@ -57,6 +57,8 @@ class RuntimeDiagnosticsTests(unittest.TestCase):
         require_fragment('if CFG.debug_pcall then')
         require_fragment('local bufferIds = {}')
         require_fragment('local bufferHistoryById = {}')
+        require_fragment('local sameBufferIndex = nil')
+        require_fragment('sameBufferIndex = #sameBuffer')
         require_fragment('local sameBufferIndex = #sameBuffer')
         require_fragment('if #sameBuffer > 128 then')
         require_fragment('sameBufferIndex -= 1')

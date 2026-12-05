@@ -1164,9 +1164,9 @@ local function runDeferred()
                 else
                         d.state = "running"
                         local ok, result = R.pcall(runInBlock, d.rec.block, d.thread, R.unpack(d.args, 1, d.n))
-                        local runError = not ok and result
-                                or (R.type(result) == "table" and not result[1] and result[2] or nil)
-                        if runError ~= nil then
+                        local failed = not ok or (R.type(result) == "table" and result[1] == false)
+                        local runError = not ok and result or (failed and result[2] or nil)
+                        if failed then
                                 d.state = "failed"
                                 d.error = runError
                         elseif coroutine.status(d.thread) == "dead" then
@@ -1177,7 +1177,7 @@ local function runDeferred()
                                 d.state = "suspended"
                         end
                         if SCHEDULED[d.thread] == d then SCHEDULED[d.thread] = nil end
-                        if runError == ABORT then aborted = true end
+                        if failed and runError == ABORT then aborted = true end
                 end
         end
         DEFERRED.running = false

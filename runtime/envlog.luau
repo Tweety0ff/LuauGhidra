@@ -3225,9 +3225,12 @@ E.buffer = (function()
                                                 for level = 2, 8 do
                                                         local src, line, fname = debug.info(level, "sln")
                                                         if not src then break end
+                                                        local argcInfo, isVararg = debug.info(level, "a")
                                                         callerStack = callerStack .. (callerStack == "" and "" or " <- ")
                                                                 .. R.tostring(src) .. ":" .. R.tostring(line)
-                                                                .. (fname and (" " .. fname) or "")
+                                                                .. (fname and (" " .. R.tostring(fname)) or "")
+                                                                .. (argcInfo and ("[args=" .. R.tostring(argcInfo)
+                                                                        .. ",vararg=" .. R.tostring(isVararg) .. "]") or "")
                                                 end
                                         end
                                         local result = { R.pcall(original, ...) }
